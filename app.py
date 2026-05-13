@@ -1,0 +1,833 @@
+# app.py (UPDATED: uploads, phone/address, chronic conditions, donation timestamp)
+from datetime import date, datetime, timedelta #التعامل مع التواريخ والوقت
+import json #للتعامل مع الامراض المزمنة
+import os #لرفع الصور لو موجودة
+from flask import Flask, request, redirect, url_for, render_template_string, flash
+from flask_sqlalchemy import SQLAlchemy
+from werkzeug.utils import secure_filename
+
+# ---------------- App + DB setup ----------------
+app = Flask(__name__)
+app.config['SECRET_KEY'] = 'dev-secret'  # غيّره لما تنشر
+app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///bloodbank.db'
+app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+
+db = SQLAlchemy(app)
+
+# Upload config
+BASE_DIR = os.path.dirname(__file__) #المسار الاساسي بتاع المشروع
+UPLOAD_FOLDER = os.path.join(BASE_DIR, 'static', 'uploads') #المجلد بتاع الصور 
+os.makedirs(UPLOAD_FOLDER, exist_ok=True) #هنا بعمل انشاء للمجلد بتاع الصور لو مش موجود
+ALLOWED_EXT = {'png','jpg','jpeg','webp','gif'} #الامتدادات المسموح بيها للصور
+
+# ---------------- Models ----------------
+class Donor(db.Model):
+    id = db.Column(db.Integer, primary_key=True) #بيانات المتبرع
+    full_name = db.Column(db.String(200), nullable=False)
+    phone = db.Column(db.String(50))
+    address = db.Column(db.String(400))
+    blood_group = db.Column(db.String(10))
+    date_of_birth = db.Column(db.Date)
+    last_donation_date = db.Column(db.Date) #بيانات طبية
+    weight = db.Column(db.Float)
+    hemoglobin = db.Column(db.Float)
+    chronic_conditions = db.Column(db.Text)  # store JSON list or text
+    photo_filename = db.Column(db.String(300))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    donations = db.relationship('Donation', backref='donor', lazy=True)
+
+class Donation(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    donor_id = db.Column(db.Integer, db.ForeignKey('donor.id'), nullable=False) #ربط التبرع بالمتبرع
+    donation_date = db.Column(db.Date, default=date.today) #تاريخ ووقت التبرع
+    donation_time = db.Column(db.DateTime, default=datetime.utcnow)  # timestamp
+    volume_ml = db.Column(db.Integer) #بيانات التبرع
+    sample_id = db.Column(db.String(120))
+    status = db.Column(db.String(50), default='collected')  # ملاحظات ونتائج التبرع
+    notes = db.Column(db.Text)
+    test_results = db.Column(db.Text)  # optional json
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    blood_unit = db.relationship('BloodUnit', backref='donation', uselist=False)
+
+class BloodUnit(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    unit_code = db.Column(db.String(120), unique=True, nullable=False) #كود الوحدة
+    donation_id = db.Column(db.Integer, db.ForeignKey('donation.id'), nullable=False) #ربط الوحدة بالتبرع
+    blood_group = db.Column(db.String(10), nullable=False) #فصيلة الدم
+    product_type = db.Column(db.String(50), default='Whole')  # RBC, Plasma, Whole
+    collection_date = db.Column(db.Date, default=date.today) #تاريخ السحب والانتهاء
+    expiry_date = db.Column(db.Date)
+    status = db.Column(db.String(50), default='available')  # حالة الوحدة
+    test_results = db.Column(db.Text)  # نتائج الفحوصات (json)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+class BloodRequest(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    requester_name = db.Column(db.String(200)) #اسم الجهة اللي طالبة الدم
+    required_blood_group = db.Column(db.String(10)) #فصيلة الدم المطلوبة
+    product_type = db.Column(db.String(50), default='Whole') #نوع المنتج المطلوب
+    quantity = db.Column(db.Integer, default=1) #الكمية المطلوبة
+    urgency = db.Column(db.String(50), default='normal') #الأولوية
+    status = db.Column(db.String(50), default='pending')  #حالة الطلب
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    fulfilled_units = db.Column(db.Text)  # json list of unit_codes
+
+# ensure tables
+with app.app_context():
+    db.create_all()
+
+# حساب العمر
+def calculate_age(dob: date) -> int:
+    if not dob:
+        return None
+    today = date.today()
+    return today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day))
+
+# حساب الفرق بالأيام بين تاريخين
+def days_between(d1: date, d2: date) -> int:
+    return (d1 - d2).days
+
+# التحقق من أهلية المتبرع
+def check_eligibility(donor: dict):
+    """
+    donor: dict with keys date_of_birth, last_donation_date, weight, hemoglobin
+    returns: (eligible:bool, reason:str)
+    """
+    today = date.today()
+    if not donor.get("date_of_birth"):
+        return False, "تاريخ الميلاد غير مُدخل"
+
+    age = calculate_age(donor["date_of_birth"])
+    if age is None:
+        return False, "خطأ في تاريخ الميلاد"
+    if age < 18:
+        return False, f"العمر {age} أقل من 18 سنة"
+    if age > 65:
+        return False, f"العمر {age} أكبر من 65 سنة"
+
+    last = donor.get("last_donation_date")
+    if last:
+        diff_days = days_between(today, last)
+        if diff_days < 56:
+            return False, f"آخر تبرع كان منذ {diff_days} يوم — يحتاج 56 يوم"
+
+    weight = donor.get("weight")
+    if weight is not None and weight < 50:
+        return False, f"الوزن {weight} كجم أقل من 50 كجم"
+
+    hb = donor.get("hemoglobin")
+    if hb is not None and hb < 12.5:
+        return False, f"الهيموجلوبين {hb} أقل من 12.5"
+
+    return True, "مؤهّل للتبرع"
+
+# توافق فصائل الدم
+COMPATIBILITY = {
+    'O-': ['O-','O+','A-','A+','B-','B+','AB-','AB+'],
+    'O+': ['O+','A+','B+','AB+'],
+    'A-': ['A-','A+','AB-','AB+'],
+    'A+': ['A+','AB+'],
+    'B-': ['B-','B+','AB-','AB+'],
+    'B+': ['B+','AB+'],
+    'AB-': ['AB-','AB+'],
+    'AB+': ['AB+'],
+}
+
+#بجيب الوحدات المتوافقة مع فصيلة الدم المطلوبة
+def get_compatible_units(request_blood_group, product_type='Whole'):
+    if not request_blood_group:
+        return []
+    comps = []
+    for unit in BloodUnit.query.filter_by(status='available', product_type=product_type).order_by(BloodUnit.expiry_date.asc()).all():
+        allowed_recipients = COMPATIBILITY.get(unit.blood_group, [])
+        if request_blood_group in allowed_recipients:
+            comps.append(unit)
+    return comps
+
+# كود HTML الأساسي
+BASE_HTML = """
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <title>نظام إدارة بنك الدم - متكامل</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.rtl.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+  <style>
+    body{padding:20px;background:#f7f7f7}
+    .logo{height:56px; margin-left:12px}
+    .small-muted {font-size:0.9rem; color:#666}
+    .cond-badge {margin-left:4px}
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="d-flex align-items-center">
+      <img src="{{ url_for('static', filename='img/logo.png') }}" class="logo" alt="logo" onerror="this.style.display='none'">
+      <h1 class="mb-0">نظام إدارة بنك الدم (متكامل)</h1>
+    </div>
+    <div>
+      <a class="btn btn-sm btn-outline-primary" href="{{ url_for('index') }}"><i class="bi bi-house"></i> الرئيسية</a>
+      <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('donation_list') }}"><i class="bi bi-list-ul"></i> سجل التبرعات</a>
+      <a class="btn btn-sm btn-outline-success" href="{{ url_for('inventory') }}"><i class="bi bi-box-seam"></i> المخزون</a>
+      <a class="btn btn-sm btn-outline-info" href="{{ url_for('requests_list') }}"><i class="bi bi-envelope-paper"></i> الطلبات</a>
+    </div>
+  </div>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      {% for cat, msg in messages %}
+        <div class="alert alert-{{cat}}">{{msg}}</div>
+      {% endfor %}
+    {% endif %}
+  {% endwith %}
+
+  {{ content|safe }}
+
+</div>
+</body>
+</html>
+"""
+
+# اختيارات الامراض المزمنة
+CHRONIC_OPTIONS = [
+    "سكري (Diabetes)",
+    "ضغط عالي (Hypertension)",
+    "أمراض قلبية (Heart disease)",
+    "التهاب كبدي (Hepatitis)",
+    "سرطان (Cancer)",
+    "أخرى (Other)"
+]
+
+#الصفحة الرئيسية: تسجيل متبرع + قائمة المتبرعين (مع سبب الأهلية)
+
+@app.route("/", methods=['GET','POST'])
+def index():
+    if request.method == 'POST':
+        # بحطط بيانات المتبرع الجديد
+        full_name = request.form.get('full_name')
+        phone = request.form.get('phone') or None
+        address = request.form.get('address') or None
+        blood_group = request.form.get('blood_group') or None
+        dob = request.form.get('date_of_birth') or None
+        last = request.form.get('last_donation_date') or None
+        weight = request.form.get('weight') or None
+        hb = request.form.get('hemoglobin') or None
+
+        dob_date = date.fromisoformat(dob) if dob else None
+        last_date = date.fromisoformat(last) if last else None
+        weight_f = float(weight) if weight else None
+        hb_f = float(hb) if hb else None
+
+        # بتعامل مع الامراض المزمنة
+        conds = request.form.getlist('chronic') or []
+        other_cond = request.form.get('chronic_other') or ''
+        if other_cond.strip():
+            conds.append(other_cond.strip())
+        chronic_json = json.dumps(conds, ensure_ascii=False)
+
+        # رفع الصورة لو موجودة
+        photo = request.files.get('photo')
+        photo_filename = None
+        if photo and photo.filename:
+            fname = secure_filename(photo.filename)
+            ext = fname.rsplit('.',1)[-1].lower() if '.' in fname else ''
+            if ext in ALLOWED_EXT:
+                fname = f"{int(datetime.utcnow().timestamp())}_{fname}"
+                save_path = os.path.join(UPLOAD_FOLDER, fname)
+                photo.save(save_path)
+                photo_filename = fname
+
+        donor = Donor(
+            full_name=full_name, phone=phone, address=address,
+            blood_group=blood_group, date_of_birth=dob_date,
+            last_donation_date=last_date, weight=weight_f, hemoglobin=hb_f,
+            chronic_conditions=chronic_json, photo_filename=photo_filename
+        )
+        db.session.add(donor)
+        db.session.commit()
+
+        eligible, msg = check_eligibility({
+            'date_of_birth': dob_date,
+            'last_donation_date': last_date,
+            'weight': weight_f,
+            'hemoglobin': hb_f
+        })
+        flash(msg, 'success' if eligible else 'danger')
+        return redirect(url_for('index'))
+
+    donors = Donor.query.order_by(Donor.created_at.desc()).all()
+    donors_info = []
+    for d in donors:
+        eligible, reason = check_eligibility({
+            'date_of_birth': d.date_of_birth,
+            'last_donation_date': d.last_donation_date,
+            'weight': d.weight,
+            'hemoglobin': d.hemoglobin
+        })
+        donors_info.append({
+            'donor': d,
+            'eligible': eligible,
+            'reason': reason,
+            'age': calculate_age(d.date_of_birth) if d.date_of_birth else None,
+            'chronic': json.loads(d.chronic_conditions) if d.chronic_conditions else []
+        })
+
+    # عرض الصفحة
+    return render_template_string(BASE_HTML + """
+    {% block content %}
+    <div class="card p-3 mb-4">
+      <h4>تسجيل متبرع جديد</h4>
+      <form method="post" enctype="multipart/form-data">
+        <div class="row">
+          <div class="col-md-6 mb-2">
+            <label>الاسم الكامل</label>
+            <input class="form-control" name="full_name" required>
+          </div>
+          <div class="col-md-6 mb-2">
+            <label>فصيلة الدم (مثال A+ أو O-)</label>
+            <input class="form-control" name="blood_group">
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="col-md-4 mb-2">
+            <label>تاريخ الميلاد</label>
+            <input class="form-control" type="date" name="date_of_birth">
+          </div>
+          <div class="col-md-4 mb-2">
+            <label>تاريخ آخر تبرع (لو موجود)</label>
+            <input class="form-control" type="date" name="last_donation_date">
+          </div>
+          <div class="col-md-2 mb-2">
+            <label>الوزن (كجم)</label>
+            <input class="form-control" type="number" step="0.1" name="weight">
+          </div>
+          <div class="col-md-2 mb-2">
+            <label>Hb (g/dL)</label>
+            <input class="form-control" type="number" step="0.1" name="hemoglobin">
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="col-md-4 mb-2">
+            <label>الهاتف</label>
+            <input class="form-control" name="phone" placeholder="رقم الهاتف">
+          </div>
+          <div class="col-md-8 mb-2">
+            <label>العنوان</label>
+            <input class="form-control" name="address" placeholder="المدينة/المنطقة/العنوان">
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="col-md-8 mb-2">
+            <label>الأمراض المزمنة (اختر إن وُجد)</label>
+            <div>
+              {% for opt in chronic_options %}
+                <label class="cond-badge"><input type="checkbox" name="chronic" value="{{ opt }}"> {{ opt }}</label>
+              {% endfor %}
+            </div>
+            <div class="mt-2">
+              <input class="form-control" name="chronic_other" placeholder="أخرى (اذكر)">
+            </div>
+          </div>
+          <div class="col-md-4 mb-2">
+            <label>صورة المتبرع (اختياري)</label>
+            <input class="form-control" type="file" name="photo" accept="image/*">
+            <div class="small-muted mt-1">مكان حفظ الصورة: static/uploads/</div>
+          </div>
+        </div>
+
+        <button class="btn btn-primary mt-2"><i class="bi bi-person-plus"></i> تسجيل المتبرع</button>
+      </form>
+    </div>
+
+    <h4>قائمة المتبرعين</h4>
+    <table class="table table-striped">
+      <thead><tr><th>#</th><th>الاسم</th><th>فصيلة</th><th>الهاتف</th><th>العمر</th><th>آخر تبرع</th><th>أهلية</th><th>أمراض مزمنة</th><th>سبب / ملاحظة</th><th>إجراءات</th></tr></thead>
+      <tbody>
+      {% for item in donors_info %}
+        {% set d = item.donor %}
+        <tr>
+          <td>{{ loop.index }}</td>
+          <td style="display:flex; align-items:center;">
+            {% if d.photo_filename %}
+              <img src="{{ url_for('static', filename='uploads/' ~ d.photo_filename) }}" style="height:48px; width:48px; object-fit:cover; border-radius:6px; margin-left:8px;">
+            {% else %}
+              <i class="bi bi-person-circle" style="font-size:28px; margin-left:8px;"></i>
+            {% endif %}
+            {{ d.full_name }}
+            <div class="small-muted" style="margin-right:8px;">(مسجل: {{ d.created_at.date() }})</div>
+          </td>
+          <td>{{ d.blood_group or '-' }}</td>
+          <td>{{ d.phone or '-' }}</td>
+          <td>{{ item.age or '-' }}</td>
+          <td>{{ d.last_donation_date or '-' }}</td>
+          <td>
+            {% if item.eligible %}
+              <span class="text-success">مؤهّل</span>
+            {% else %}
+              <span class="text-danger">غير مؤهّل</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if item.chronic %}
+              {% for c in item.chronic %}
+                <span class="badge bg-warning text-dark">{{ c }}</span>
+              {% endfor %}
+            {% else %}
+              -
+            {% endif %}
+          </td>
+          <td style="max-width:300px;white-space:normal;">{{ item.reason }}</td>
+          <td>
+            <a class="btn btn-sm btn-success" href="{{ url_for('create_donation', donor_id=d.id) }}"><i class="bi bi-bandaid-fill"></i> تسجيل تبرع</a>
+            <a class="btn btn-sm btn-info" href="{{ url_for('view_donor', donor_id=d.id) }}"><i class="bi bi-eye"></i> عرض</a>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% endblock %}
+    """, donors_info=donors_info, chronic_options=CHRONIC_OPTIONS)
+
+# يعرض تفاصيل المتبرع وسجل التبرعات
+@app.route("/donor/<int:donor_id>")
+def view_donor(donor_id):
+    d = Donor.query.get_or_404(donor_id)
+    chronic = json.loads(d.chronic_conditions) if d.chronic_conditions else []
+    return render_template_string(BASE_HTML + """
+    {% block content %}
+      <div class="row">
+        <div class="col-md-8">
+          <h4>تفاصيل المتبرع</h4>
+          <dl class="row">
+            <dt class="col-sm-3">الاسم</dt><dd class="col-sm-9">{{ d.full_name }}</dd>
+            <dt class="col-sm-3">الهاتف</dt><dd class="col-sm-9">{{ d.phone or '-' }}</dd>
+            <dt class="col-sm-3">العنوان</dt><dd class="col-sm-9">{{ d.address or '-' }}</dd>
+            <dt class="col-sm-3">فصيلة الدم</dt><dd class="col-sm-9">{{ d.blood_group or '-' }}</dd>
+            <dt class="col-sm-3">تاريخ الميلاد</dt><dd class="col-sm-9">{{ d.date_of_birth or '-' }}</dd>
+            <dt class="col-sm-3">آخر تبرع</dt><dd class="col-sm-9">{{ d.last_donation_date or '-' }}</dd>
+            <dt class="col-sm-3">وزن</dt><dd class="col-sm-9">{{ d.weight or '-' }}</dd>
+            <dt class="col-sm-3">Hb</dt><dd class="col-sm-9">{{ d.hemoglobin or '-' }}</dd>
+            <dt class="col-sm-3">أمراض مزمنة</dt>
+            <dd class="col-sm-9">
+              {% if chronic %}
+                {% for c in chronic %}<span class="badge bg-warning text-dark">{{ c }}</span> {% endfor %}
+              {% else %}-{% endif %}
+            </dd>
+          </dl>
+        </div>
+        <div class="col-md-4 text-center">
+          {% if d.photo_filename %}
+            <img src="{{ url_for('static', filename='uploads/' ~ d.photo_filename) }}" style="max-width:100%; border-radius:6px;">
+          {% else %}
+            <i class="bi bi-person-circle" style="font-size:120px;"></i>
+          {% endif %}
+        </div>
+      </div>
+
+      <h5 class="mt-4">سجل التبرعات</h5>
+      <table class="table">
+        <thead><tr><th>#</th><th>تاريخ</th><th>الوقت</th><th>حجم (ml)</th><th>حالة</th><th>إجراءات</th></tr></thead>
+        <tbody>
+        {% for t in d.donations %}
+          <tr>
+            <td>{{ loop.index }}</td>
+            <td>{{ t.donation_date }}</td>
+            <td>{{ t.donation_time.strftime('%Y-%m-%d %H:%M:%S') if t.donation_time else '-' }}</td>
+            <td>{{ t.volume_ml or '-' }}</td>
+            <td>{{ t.status }}</td>
+            <td>
+              <a class="btn btn-sm btn-primary" href="{{ url_for('lab_test', donation_id=t.id) }}">إدخال نتائج المعمل</a>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    {% endblock %}
+    """, d=d, chronic=chronic)
+
+# تسجيل تبرع جديد
+@app.route("/donation/create/<int:donor_id>", methods=['GET','POST'])
+def create_donation(donor_id):
+    donor = Donor.query.get_or_404(donor_id)
+
+    if request.method == 'POST':
+        # قراءة بيانات من الفورم
+        donation_date_str = request.form.get('donation_date') or date.today().isoformat()
+        donation_time_str = request.form.get('donation_time') or None  # optional time input
+        try:
+            donation_date = date.fromisoformat(donation_date_str)
+        except Exception:
+            donation_date = date.today()
+
+        # التعامل مع الوقت
+        if donation_time_str:
+            try:
+                # تحويل الوقت من نص إلى datetime
+                hh, mm = map(int, donation_time_str.split(':'))
+                donation_time = datetime.combine(donation_date, datetime.min.time()).replace(hour=hh, minute=mm)
+            except Exception:
+                donation_time = datetime.utcnow()
+        else:
+            donation_time = datetime.utcnow()
+
+        volume = request.form.get('volume_ml') or None
+        sample_id = request.form.get('sample_id') or None
+        vol_i = int(volume) if volume else None
+
+        # التحقق من أهلية المتبرع
+        eligible, reason = check_eligibility({
+            'date_of_birth': donor.date_of_birth,
+            'last_donation_date': donor.last_donation_date,
+            'weight': donor.weight,
+            'hemoglobin': donor.hemoglobin
+        })
+
+        if not eligible:
+            flash(f"غير مسموح بتسجيل التبرع: {reason}", "danger")
+            return redirect(url_for('view_donor', donor_id=donor.id))
+
+        # منع التبرع مرتين في نفس اليوم لنفس المتبرع
+        existing_same_day = Donation.query.filter_by(donor_id=donor.id, donation_date=donation_date).first()
+        if existing_same_day:
+            flash("لا يمكن تسجيل أكثر من تبرع واحد في نفس اليوم للمتبرع نفسه.", "danger")
+            return redirect(url_for('view_donor', donor_id=donor.id))
+
+        # مراجعة آخر تبرع للتأكد من مرور 56 يوم
+        if donor.last_donation_date:
+            days_since = (donation_date - donor.last_donation_date).days
+            if days_since < 56:
+                flash(f"المتبرع تبرع قبل {days_since} يومًا — يجب أن يمر 56 يومًا على الأقل بين التبرعات.", "danger")
+                return redirect(url_for('view_donor', donor_id=donor.id))
+
+        # إنشاء سجل التبرع
+        try:
+            donation = Donation(
+                donor_id=donor.id,
+                donation_date=donation_date,
+                donation_time=donation_time,
+                volume_ml=vol_i,
+                sample_id=sample_id,
+                status='collected'
+            )
+            db.session.add(donation)
+            #بحدث تاريخ آخر تبرع للمتبرع
+            donor.last_donation_date = donation.donation_date
+            db.session.commit()
+        except Exception as e:
+            db.session.rollback()
+            flash("حدث خطأ أثناء تسجيل التبرع. حاول مرة أخرى.", "danger")
+            return redirect(url_for('view_donor', donor_id=donor.id))
+
+        flash("تم تسجيل التبرع. انتقل لإدخال نتائج المعمل.", "success")
+        return redirect(url_for('lab_test', donation_id=donation.id))
+
+    # بعرض الفورم
+    return render_template_string(BASE_HTML + """
+    {% block content %}
+      <h4>تسجيل تبرع لـ {{ donor.full_name }}</h4>
+      <form method="post">
+        <div class="row">
+          <div class="col-md-4 mb-2">
+            <label>تاريخ التبرع</label>
+            <input class="form-control" type="date" name="donation_date" value="{{ today }}">
+          </div>
+          <div class="col-md-4 mb-2">
+            <label>وقت التبرع (HH:MM)</label>
+            <input class="form-control" type="time" name="donation_time" value="{{ now_time }}">
+          </div>
+          <div class="col-md-4 mb-2">
+            <label>حجم بالمليلتر</label>
+            <input class="form-control" name="volume_ml" type="number">
+          </div>
+        </div>
+        <div class="row">
+          <div class="col-md-4 mb-2">
+            <label>Sample ID (اختياري)</label>
+            <input class="form-control" name="sample_id">
+          </div>
+        </div>
+
+        <button class="btn btn-success mt-2">تسجيل التبرع</button>
+      </form>
+    {% endblock %}
+    """, donor=donor, today=date.today().isoformat(), now_time=datetime.utcnow().strftime('%H:%M'))
+
+# إدخال نتائج معمل للتبرع
+@app.route("/lab/<int:donation_id>", methods=['GET','POST'])
+def lab_test(donation_id):
+    donation = Donation.query.get_or_404(donation_id)
+    donor = donation.donor
+    if request.method == 'POST':
+        blood_group = request.form.get('blood_group') or donor.blood_group or None
+        product_type = request.form.get('product_type') or 'Whole'
+        hbv = request.form.get('hbv') or 'negative'
+        hcv = request.form.get('hcv') or 'negative'
+        hiv = request.form.get('hiv') or 'negative'
+        syph = request.form.get('syph') or 'negative'
+        notes = request.form.get('notes') or None
+
+        results = {'HBV': hbv, 'HCV': hcv, 'HIV': hiv, 'Syphilis': syph}
+        donation.test_results = json.dumps(results)
+        donation.status = 'tested'
+        donation.notes = notes
+
+        # لو في نتيجة موجبة، رفض التبرع
+        if any(v.lower() == 'positive' for v in results.values()):
+            donation.status = 'rejected'
+            db.session.commit()
+            flash("الفحوصات أظهرت نتيجة موجبة → تم رفض التبرع.", "danger")
+            return redirect(url_for('view_donor', donor_id=donor.id))
+
+        # إنشاء وحدة دم جديدة
+        unit_code = f"BB-{datetime.utcnow().strftime('%Y%m%d%H%M%S')}-{donation.id}"
+        expiry = date.today() + timedelta(days=35)
+        unit = BloodUnit(
+            unit_code=unit_code,
+            donation_id=donation.id,
+            blood_group=blood_group or 'Unknown',
+            product_type=product_type,
+            collection_date=donation.donation_date,
+            expiry_date=expiry,
+            status='available',
+            test_results=json.dumps(results)
+        )
+        db.session.add(unit)
+        donation.status = 'unit_created'
+        db.session.commit()
+        flash(f"تم إنشاء وحدة دم (code: {unit_code}) وفحص سليم.", "success")
+        return redirect(url_for('inventory'))
+
+    return render_template_string(BASE_HTML + """
+    {% block content %}
+      <h4>إدخال نتائج معمل لتبرع رقم {{ donation.id }} - المتبرع: {{ donor.full_name }}</h4>
+      <form method="post">
+        <div class="row">
+          <div class="col-md-4 mb-2">
+            <label>فصيلة الدم (يمكن تغييرها)</label>
+            <input class="form-control" name="blood_group" value="{{ donor.blood_group }}">
+          </div>
+          <div class="col-md-4 mb-2">
+            <label>نوع المنتج</label>
+            <select class="form-control" name="product_type">
+              <option>Whole</option>
+              <option>RBC</option>
+              <option>Plasma</option>
+            </select>
+          </div>
+          <div class="col-md-4 mb-2">
+            <label>ملاحظات</label>
+            <input class="form-control" name="notes">
+          </div>
+        </div>
+
+        <h6 class="mt-3">نتائج الفحوصات</h6>
+        <div class="row">
+          <div class="col-md-3"><label>HBV</label><select class="form-control" name="hbv"><option>negative</option><option>positive</option></select></div>
+          <div class="col-md-3"><label>HCV</label><select class="form-control" name="hcv"><option>negative</option><option>positive</option></select></div>
+          <div class="col-md-3"><label>HIV</label><select class="form-control" name="hiv"><option>negative</option><option>positive</option></select></div>
+          <div class="col-md-3"><label>Syphilis</label><select class="form-control" name="syph"><option>negative</option><option>positive</option></select></div>
+        </div>
+
+        <button class="btn btn-primary mt-3">حفظ نتائج وإنشاء وحدة (إن كانت سلبية)</button>
+      </form>
+    {% endblock %}
+    """, donation=donation, donor=donor)
+
+# عرض المخزون
+@app.route("/inventory")
+def inventory():
+    units = BloodUnit.query.order_by(BloodUnit.expiry_date.asc()).all()
+    return render_template_string(BASE_HTML + """
+    {% block content %}
+      <h4>المخزون (Blood Units)</h4>
+      <table class="table table-bordered">
+        <thead><tr><th>#</th><th>كود</th><th>فصيلة</th><th>نوع</th><th>تاريخ السحب</th><th>انتهاء الصلاحية</th><th>حالة</th><th>إجراءات</th></tr></thead>
+        <tbody>
+        {% for u in units %}
+          <tr>
+            <td>{{ loop.index }}</td>
+            <td>{{ u.unit_code }}</td>
+            <td>{{ u.blood_group }}</td>
+            <td>{{ u.product_type }}</td>
+            <td>{{ u.collection_date }}</td>
+            <td>{{ u.expiry_date }}</td>
+            <td>{{ u.status }}</td>
+            <td>
+              {% if u.status == 'available' %}
+                <a class="btn btn-sm btn-success" href="{{ url_for('reserve_unit', unit_id=u.id) }}">حجز</a>
+              {% else %}
+                -
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    {% endblock %}
+    """, units=units)
+
+# حجز وحدة دم
+@app.route("/unit/reserve/<int:unit_id>")
+def reserve_unit(unit_id):
+    unit = BloodUnit.query.get_or_404(unit_id)
+    if unit.status != 'available':
+        flash("الوحدة غير متاحة للحجز", "danger")
+        return redirect(url_for('inventory'))
+    unit.status = 'reserved'
+    db.session.commit()
+    flash("تم حجز الوحدة", "success")
+    return redirect(url_for('inventory'))
+
+# قائمة طلبات الدم + إنشاء طلب جديد
+@app.route("/requests", methods=['GET','POST'])
+def requests_list():
+    if request.method == 'POST':
+        requester = request.form.get('requester_name') or 'Unknown'
+        required_blood_group = request.form.get('required_blood_group')
+        product_type = request.form.get('product_type') or 'Whole'
+        quantity = int(request.form.get('quantity') or 1)
+        urgency = request.form.get('urgency') or 'normal'
+
+        req = BloodRequest(requester_name=requester, required_blood_group=required_blood_group,
+                           product_type=product_type, quantity=quantity, urgency=urgency)
+        db.session.add(req)
+        db.session.commit()
+        flash("تم إنشاء الطلب. يمكنك الآن محاولة تلبية الطلب.", "success")
+        return redirect(url_for('requests_list'))
+
+    reqs = BloodRequest.query.order_by(BloodRequest.created_at.desc()).all()
+    return render_template_string(BASE_HTML + """
+    {% block content %}
+      <h4>إنشاء طلب دم</h4>
+      <form method="post" class="mb-3">
+        <div class="row">
+          <div class="col-md-4">
+            <label>اسم الجهة / المستشفى</label>
+            <input class="form-control" name="requester_name">
+          </div>
+          <div class="col-md-3">
+            <label>فصيلة الدم المطلوبة</label>
+            <input class="form-control" name="required_blood_group" placeholder="مثال: A+">
+          </div>
+          <div class="col-md-2">
+            <label>الكمية</label>
+            <input class="form-control" name="quantity" type="number" value="1">
+          </div>
+          <div class="col-md-3">
+            <label>الهدف (نوع المنتج)</label>
+            <select class="form-control" name="product_type"><option>Whole</option><option>RBC</option><option>Plasma</option></select>
+          </div>
+        </div>
+        <button class="btn btn-primary mt-2">إرسال الطلب</button>
+      </form>
+
+      <h5>قائمة الطلبات</h5>
+      <table class="table">
+        <thead><tr><th>#</th><th>الجهة</th><th>فصيلة</th><th>كمية</th><th>الحالة</th><th>إجراءات</th></tr></thead>
+        <tbody>
+        {% for r in reqs %}
+          <tr>
+            <td>{{ loop.index }}</td>
+            <td>{{ r.requester_name }}</td>
+            <td>{{ r.required_blood_group }}</td>
+            <td>{{ r.quantity }}</td>
+            <td>{{ r.status }}</td>
+            <td>
+              <a class="btn btn-sm btn-success" href="{{ url_for('fulfill_request', request_id=r.id) }}">مطابقة و تلبية</a>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    {% endblock %}
+    """, reqs=reqs)
+
+@app.route("/requests/fulfill/<int:request_id>", methods=['GET','POST'])
+def fulfill_request(request_id):
+    req = BloodRequest.query.get_or_404(request_id)
+    if request.method == 'POST':
+        comps = get_compatible_units(req.required_blood_group, req.product_type)
+        needed = req.quantity
+        chosen = []
+        for u in comps:
+            if needed <= 0:
+                break
+            chosen.append(u)
+            needed -= 1
+        if not chosen:
+            flash("لا توجد وحدات متاحة متوافقة الآن.", "danger")
+            return redirect(url_for('requests_list'))
+        unit_codes = []
+        for u in chosen:
+            u.status = 'issued'
+            unit_codes.append(u.unit_code)
+        req.fulfilled_units = json.dumps(unit_codes)
+        req.status = 'fulfilled' if len(unit_codes) >= req.quantity else 'partially_fulfilled'
+        db.session.commit()
+        flash(f"تم إصدار {len(unit_codes)} وحدة. (Codes: {', '.join(unit_codes)})", "success")
+        return redirect(url_for('requests_list'))
+    comps = get_compatible_units(req.required_blood_group, req.product_type)
+    return render_template_string(BASE_HTML + """
+    {% block content %}
+      <h4>مطابقة طلب رقم {{ req.id }} - {{ req.requester_name }}</h4>
+      <p>فصيلة مطلوبة: <strong>{{ req.required_blood_group }}</strong> | كمية: {{ req.quantity }} | نوع: {{ req.product_type }}</p>
+      <h5>الوحدات المتاحة المتوافقة</h5>
+      {% if comps %}
+        <table class="table">
+          <thead><tr><th>#</th><th>كود</th><th>فصيلة</th><th>الانتهاء</th><th>حالة</th></tr></thead>
+          <tbody>
+          {% for u in comps %}
+            <tr>
+              <td>{{ loop.index }}</td>
+              <td>{{ u.unit_code }}</td>
+              <td>{{ u.blood_group }}</td>
+              <td>{{ u.expiry_date }}</td>
+              <td>{{ u.status }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        <form method="post">
+          <button class="btn btn-success">مطابقة تلقائية وإصدار</button>
+        </form>
+      {% else %}
+        <div class="alert alert-warning">لا توجد وحدات متاحة الآن.</div>
+      {% endif %}
+    {% endblock %}
+    """, req=req, comps=comps)
+
+# سجل التبرعات
+@app.route("/donations")
+def donation_list():
+    donations = Donation.query.order_by(Donation.created_at.desc()).all()
+    return render_template_string(BASE_HTML + """
+    {% block content %}
+      <h4>سجل التبرعات</h4>
+      <table class="table">
+        <thead><tr><th>#</th><th>المتبرع</th><th>تاريخ</th><th>الوقت</th><th>حجم</th><th>حالة</th><th>وحدة</th></tr></thead>
+        <tbody>
+        {% for t in donations %}
+          <tr>
+            <td>{{ loop.index }}</td>
+            <td>{{ t.donor.full_name }}</td>
+            <td>{{ t.donation_date }}</td>
+            <td>{{ t.donation_time.strftime('%Y-%m-%d %H:%M:%S') if t.donation_time else '-' }}</td>
+            <td>{{ t.volume_ml or '-' }}</td>
+            <td>{{ t.status }}</td>
+            <td>{{ t.blood_unit.unit_code if t.blood_unit else '-' }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    {% endblock %}
+    """, donations=donations)
+
+# تشغيل التطبيق
+if __name__ == "__main__":
+    app.run(debug=True)

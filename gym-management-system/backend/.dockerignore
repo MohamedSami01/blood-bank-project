@@ -1,0 +1,11 @@
+node_modules
+npm-debug.log
+.env
+dist
+coverage
+.git
+tests
+instance
+uploads
+receipts
+qr
