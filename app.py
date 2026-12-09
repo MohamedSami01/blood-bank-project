@@ -122,6 +122,8 @@ def check_eligibility(donor: dict):
 
     return True, "مؤهّل للتبرع"
 
+BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']
+
 # توافق فصائل الدم
 COMPATIBILITY = {
     'O-': ['O-','O+','A-','A+','B-','B+','AB-','AB+'],
@@ -155,26 +157,74 @@ BASE_HTML = """
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.rtl.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
   <style>
-    body{padding:20px;background:#f7f7f7}
-    .logo{height:56px; margin-left:12px}
-    .small-muted {font-size:0.9rem; color:#666}
-    .cond-badge {margin-left:4px}
+    :root{--brand:#4c0c58;--brand-dark:#34023d;--brand-soft:#f5eaf3;--brand-gradient:linear-gradient(110deg,#921b62 0%,#4c0c58 52%,#6e185f 100%);--ink:#202938;--muted:#697586;--surface:#fff;--line:#e7eaf0}
+    body{padding:24px 0;background:#f4f6f9;color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+    .container{max-width:1440px}
+    .app-header{display:flex;justify-content:space-between;align-items:center;gap:20px;background:var(--surface);padding:18px 22px;margin-bottom:24px;border:1px solid var(--line);border-radius:16px;box-shadow:0 4px 18px rgba(24,39,75,.045)}
+    .brand{display:flex;align-items:center;gap:12px;min-width:0}
+    .logo{height:46px;width:46px;object-fit:contain}
+    .brand-mark{display:grid;place-items:center;width:46px;height:46px;border-radius:14px;background:var(--brand-soft);color:var(--brand);font-size:1.45rem}
+    .brand h1{font-size:1.15rem;font-weight:750;margin:0}
+    .brand small{display:block;color:var(--muted);margin-top:3px}
+    .main-nav{display:flex;flex-wrap:wrap;gap:8px}
+    .main-nav .btn{border-radius:10px;padding:8px 12px}
+    .page-heading{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:18px}
+    .page-heading h2{font-size:1.45rem;font-weight:750;margin:0}
+    .page-heading p{color:var(--muted);margin:5px 0 0}
+    .card{border:1px solid var(--line);border-radius:14px;box-shadow:0 4px 18px rgba(24,39,75,.04)}
+    .section-card{padding:22px;margin-bottom:22px}
+    .section-title{font-size:1.1rem;font-weight:700;margin-bottom:4px}
+    .section-subtitle,.small-muted{font-size:.9rem;color:var(--muted)}
+    .stat-card{height:100%;padding:18px;display:flex;align-items:center;gap:14px}
+    .stat-icon{display:grid;place-items:center;width:46px;height:46px;flex:none;border-radius:13px;background:var(--brand-soft);color:var(--brand);font-size:1.3rem}
+    .stat-value{font-size:1.55rem;font-weight:750;line-height:1.15}
+    .stat-label{color:var(--muted);font-size:.9rem;margin-top:4px}
+    .form-label{font-weight:600;font-size:.92rem}
+    .form-control,.form-select{border-color:#dce1e8;border-radius:9px;min-height:42px}
+    .form-control:focus,.form-select:focus{border-color:#9f6b9f;box-shadow:0 0 0 .2rem rgba(76,12,88,.14)}
+    .btn-primary{background:var(--brand-gradient);border-color:transparent}
+    .btn-primary:hover,.btn-primary:focus-visible{background:linear-gradient(110deg,#76154f 0%,#350a3e 52%,#5a114c 100%);border-color:transparent}
+    .btn-outline-primary{color:var(--brand);border-color:var(--brand)}
+    .btn-outline-primary:hover,.btn-outline-primary:focus-visible{color:#fff;background:var(--brand-gradient);border-color:transparent}
+    .cond-badge{margin-left:12px;display:inline-block;margin-bottom:7px}
+    .table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
+    .table{margin:0;vertical-align:middle}
+    .table thead th{background:#f7f8fa;color:#505b6b;font-size:.86rem;font-weight:700;white-space:nowrap;border-bottom:1px solid var(--line)}
+    .table td{padding:12px 10px}
+    .table tbody tr:last-child td{border-bottom:0}
+    [hidden]{display:none!important}
+    .donor-search{max-width:340px}
+    .alert{border-radius:10px}
+    @media(max-width:768px){
+      body{padding:12px 0}
+      .app-header{align-items:flex-start;flex-direction:column;padding:16px}
+      .main-nav{width:100%}
+      .main-nav .btn{flex:1}
+      .page-heading{align-items:flex-start;flex-direction:column}
+      .donor-search{max-width:none;width:100%}
+      .section-card{padding:16px}
+      .summary-grid{margin-inline:0}
+    }
   </style>
 </head>
 <body>
 <div class="container">
-  <div class="d-flex justify-content-between align-items-center mb-3">
-    <div class="d-flex align-items-center">
-      <img src="{{ url_for('static', filename='img/logo.png') }}" class="logo" alt="logo" onerror="this.style.display='none'">
-      <h1 class="mb-0">نظام إدارة بنك الدم (متكامل)</h1>
+  <header class="app-header">
+    <div class="brand">
+      <img src="{{ url_for('static', filename='img/logo.png') }}" class="logo" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'">
+      <span class="brand-mark" style="display:none"><i class="bi bi-droplet-half"></i></span>
+      <div>
+        <h1>نظام إدارة بنك الدم</h1>
+        <small>إدارة المتبرعين والمخزون والطلبات</small>
+      </div>
     </div>
-    <div>
+    <nav class="main-nav" aria-label="التنقل الرئيسي">
       <a class="btn btn-sm btn-outline-primary" href="{{ url_for('index') }}"><i class="bi bi-house"></i> الرئيسية</a>
       <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('donation_list') }}"><i class="bi bi-list-ul"></i> سجل التبرعات</a>
       <a class="btn btn-sm btn-outline-success" href="{{ url_for('inventory') }}"><i class="bi bi-box-seam"></i> المخزون</a>
       <a class="btn btn-sm btn-outline-info" href="{{ url_for('requests_list') }}"><i class="bi bi-envelope-paper"></i> الطلبات</a>
-    </div>
-  </div>
+    </nav>
+  </header>
 
   {% with messages = get_flashed_messages(with_categories=true) %}
     {% if messages %}
@@ -274,57 +324,83 @@ def index():
             'age': calculate_age(d.date_of_birth) if d.date_of_birth else None,
             'chronic': json.loads(d.chronic_conditions) if d.chronic_conditions else []
         })
+    eligible_count = sum(1 for item in donors_info if item['eligible'])
+    available_units = BloodUnit.query.filter_by(status='available').count()
+    pending_requests = BloodRequest.query.filter_by(status='pending').count()
 
     # عرض الصفحة
     return render_template_string(BASE_HTML + """
     {% block content %}
-    <div class="card p-3 mb-4">
-      <h4>تسجيل متبرع جديد</h4>
+    <section class="page-heading">
+      <div>
+        <h2>لوحة إدارة المتبرعين</h2>
+        <p>نظرة سريعة على بنك الدم وسجّل المتبرعين الجدد من مكان واحد.</p>
+      </div>
+      <a class="btn btn-primary" href="#donor-form"><i class="bi bi-person-plus"></i> تسجيل متبرع</a>
+    </section>
+
+    <section class="summary-grid row g-3 mb-4" aria-label="ملخص بنك الدم">
+      <div class="col-6 col-lg-3"><div class="card stat-card"><span class="stat-icon"><i class="bi bi-people"></i></span><div><div class="stat-value">{{ donors_info|length }}</div><div class="stat-label">إجمالي المتبرعين</div></div></div></div>
+      <div class="col-6 col-lg-3"><div class="card stat-card"><span class="stat-icon"><i class="bi bi-heart-pulse"></i></span><div><div class="stat-value">{{ eligible_count }}</div><div class="stat-label">مؤهلون للتبرع</div></div></div></div>
+      <div class="col-6 col-lg-3"><div class="card stat-card"><span class="stat-icon"><i class="bi bi-box-seam"></i></span><div><div class="stat-value">{{ available_units }}</div><div class="stat-label">وحدات متاحة</div></div></div></div>
+      <div class="col-6 col-lg-3"><div class="card stat-card"><span class="stat-icon"><i class="bi bi-envelope-paper"></i></span><div><div class="stat-value">{{ pending_requests }}</div><div class="stat-label">طلبات قيد الانتظار</div></div></div></div>
+    </section>
+
+    <div class="card section-card" id="donor-form">
+      <div class="mb-3">
+        <h3 class="section-title">تسجيل متبرع جديد</h3>
+        <div class="section-subtitle">أدخل البيانات الأساسية والطبية لتقييم أهلية المتبرع.</div>
+      </div>
       <form method="post" enctype="multipart/form-data">
         <div class="row">
           <div class="col-md-6 mb-2">
-            <label>الاسم الكامل</label>
+            <label class="form-label">الاسم الكامل</label>
             <input class="form-control" name="full_name" required>
           </div>
           <div class="col-md-6 mb-2">
-            <label>فصيلة الدم (مثال A+ أو O-)</label>
-            <input class="form-control" name="blood_group">
+            <label class="form-label">فصيلة الدم</label>
+            <select class="form-select" name="blood_group">
+              <option value="">اختر الفصيلة</option>
+              {% for group in blood_groups %}
+                <option value="{{ group }}">{{ group }}</option>
+              {% endfor %}
+            </select>
           </div>
         </div>
 
         <div class="row">
           <div class="col-md-4 mb-2">
-            <label>تاريخ الميلاد</label>
+            <label class="form-label">تاريخ الميلاد</label>
             <input class="form-control" type="date" name="date_of_birth">
           </div>
           <div class="col-md-4 mb-2">
-            <label>تاريخ آخر تبرع (لو موجود)</label>
+            <label class="form-label">تاريخ آخر تبرع (إن وجد)</label>
             <input class="form-control" type="date" name="last_donation_date">
           </div>
           <div class="col-md-2 mb-2">
-            <label>الوزن (كجم)</label>
+            <label class="form-label">الوزن (كجم)</label>
             <input class="form-control" type="number" step="0.1" name="weight">
           </div>
           <div class="col-md-2 mb-2">
-            <label>Hb (g/dL)</label>
+            <label class="form-label">الهيموغلوبين (g/dL)</label>
             <input class="form-control" type="number" step="0.1" name="hemoglobin">
           </div>
         </div>
 
         <div class="row">
           <div class="col-md-4 mb-2">
-            <label>الهاتف</label>
+            <label class="form-label">الهاتف</label>
             <input class="form-control" name="phone" placeholder="رقم الهاتف">
           </div>
           <div class="col-md-8 mb-2">
-            <label>العنوان</label>
+            <label class="form-label">العنوان</label>
             <input class="form-control" name="address" placeholder="المدينة/المنطقة/العنوان">
           </div>
         </div>
 
         <div class="row">
           <div class="col-md-8 mb-2">
-            <label>الأمراض المزمنة (اختر إن وُجد)</label>
+            <label class="form-label">الأمراض المزمنة (اختر إن وُجد)</label>
             <div>
               {% for opt in chronic_options %}
                 <label class="cond-badge"><input type="checkbox" name="chronic" value="{{ opt }}"> {{ opt }}</label>
@@ -335,32 +411,41 @@ def index():
             </div>
           </div>
           <div class="col-md-4 mb-2">
-            <label>صورة المتبرع (اختياري)</label>
+            <label class="form-label">صورة المتبرع (اختياري)</label>
             <input class="form-control" type="file" name="photo" accept="image/*">
             <div class="small-muted mt-1">مكان حفظ الصورة: static/uploads/</div>
           </div>
         </div>
 
-        <button class="btn btn-primary mt-2"><i class="bi bi-person-plus"></i> تسجيل المتبرع</button>
+        <button class="btn btn-primary mt-3"><i class="bi bi-person-plus"></i> حفظ بيانات المتبرع</button>
       </form>
     </div>
 
-    <h4>قائمة المتبرعين</h4>
-    <table class="table table-striped">
+    <section class="card section-card">
+    <div class="page-heading mb-3">
+      <div>
+        <h3 class="section-title">قائمة المتبرعين</h3>
+        <div class="section-subtitle">ابحث بالاسم أو الهاتف أو فصيلة الدم.</div>
+      </div>
+      <input type="search" class="form-control donor-search" id="donor-search" placeholder="ابحث عن متبرع..." aria-label="البحث في قائمة المتبرعين">
+    </div>
+    <div class="table-wrap">
+    <table class="table table-hover" id="donor-table">
       <thead><tr><th>#</th><th>الاسم</th><th>فصيلة</th><th>الهاتف</th><th>العمر</th><th>آخر تبرع</th><th>أهلية</th><th>أمراض مزمنة</th><th>سبب / ملاحظة</th><th>إجراءات</th></tr></thead>
       <tbody>
       {% for item in donors_info %}
         {% set d = item.donor %}
-        <tr>
+        <tr class="donor-row">
           <td>{{ loop.index }}</td>
-          <td style="display:flex; align-items:center;">
+          <td>
+            <div class="d-flex align-items-center">
             {% if d.photo_filename %}
               <img src="{{ url_for('static', filename='uploads/' ~ d.photo_filename) }}" style="height:48px; width:48px; object-fit:cover; border-radius:6px; margin-left:8px;">
             {% else %}
               <i class="bi bi-person-circle" style="font-size:28px; margin-left:8px;"></i>
             {% endif %}
-            {{ d.full_name }}
-            <div class="small-muted" style="margin-right:8px;">(مسجل: {{ d.created_at.date() }})</div>
+            <div><div class="fw-semibold">{{ d.full_name }}</div><div class="small-muted">مسجل: {{ d.created_at.date() }}</div></div>
+            </div>
           </td>
           <td>{{ d.blood_group or '-' }}</td>
           <td>{{ d.phone or '-' }}</td>
@@ -389,10 +474,29 @@ def index():
           </td>
         </tr>
       {% endfor %}
+        <tr id="donor-empty" {% if donors_info %}hidden{% endif %}><td colspan="10" class="text-center text-secondary py-4">لا يوجد متبرعون مطابقون للبحث.</td></tr>
       </tbody>
     </table>
+    </div>
+    </section>
+    <script>
+      const donorSearch = document.getElementById('donor-search');
+      donorSearch.addEventListener('input', () => {
+        const query = donorSearch.value.trim().toLocaleLowerCase();
+        const rows = Array.from(document.querySelectorAll('.donor-row'));
+        let visibleCount = 0;
+        rows.forEach((row) => {
+          const matches = row.textContent.toLocaleLowerCase().includes(query);
+          row.hidden = !matches;
+          if (matches) visibleCount += 1;
+        });
+        document.getElementById('donor-empty').hidden = visibleCount > 0;
+      });
+    </script>
     {% endblock %}
-    """, donors_info=donors_info, chronic_options=CHRONIC_OPTIONS)
+    """, donors_info=donors_info, chronic_options=CHRONIC_OPTIONS,
+         eligible_count=eligible_count, available_units=available_units,
+         pending_requests=pending_requests, blood_groups=BLOOD_GROUPS)
 
 # يعرض تفاصيل المتبرع وسجل التبرعات
 @app.route("/donor/<int:donor_id>")
@@ -610,7 +714,12 @@ def lab_test(donation_id):
         <div class="row">
           <div class="col-md-4 mb-2">
             <label>فصيلة الدم (يمكن تغييرها)</label>
-            <input class="form-control" name="blood_group" value="{{ donor.blood_group }}">
+            <select class="form-select" name="blood_group">
+              <option value="">اختر الفصيلة</option>
+              {% for group in blood_groups %}
+                <option value="{{ group }}" {% if group == donor.blood_group %}selected{% endif %}>{{ group }}</option>
+              {% endfor %}
+            </select>
           </div>
           <div class="col-md-4 mb-2">
             <label>نوع المنتج</label>
@@ -637,7 +746,7 @@ def lab_test(donation_id):
         <button class="btn btn-primary mt-3">حفظ نتائج وإنشاء وحدة (إن كانت سلبية)</button>
       </form>
     {% endblock %}
-    """, donation=donation, donor=donor)
+    """, donation=donation, donor=donor, blood_groups=BLOOD_GROUPS)
 
 # عرض المخزون
 @app.route("/inventory")
@@ -713,7 +822,12 @@ def requests_list():
           </div>
           <div class="col-md-3">
             <label>فصيلة الدم المطلوبة</label>
-            <input class="form-control" name="required_blood_group" placeholder="مثال: A+">
+            <select class="form-select" name="required_blood_group" required>
+              <option value="">اختر الفصيلة</option>
+              {% for group in blood_groups %}
+                <option value="{{ group }}">{{ group }}</option>
+              {% endfor %}
+            </select>
           </div>
           <div class="col-md-2">
             <label>الكمية</label>
@@ -746,7 +860,7 @@ def requests_list():
         </tbody>
       </table>
     {% endblock %}
-    """, reqs=reqs)
+    """, reqs=reqs, blood_groups=BLOOD_GROUPS)
 
 @app.route("/requests/fulfill/<int:request_id>", methods=['GET','POST'])
 def fulfill_request(request_id):
