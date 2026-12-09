@@ -1,7 +1,9 @@
 # app.py (UPDATED: uploads, phone/address, chronic conditions, donation timestamp)
 from datetime import date, datetime, timedelta #التعامل مع التواريخ والوقت
 import json #للتعامل مع الامراض المزمنة
+import math
 import os #لرفع الصور لو موجودة
+import re
 from flask import Flask, request, redirect, url_for, render_template_string, flash
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.utils import secure_filename
@@ -19,6 +21,37 @@ BASE_DIR = os.path.dirname(__file__) #المسار الاساسي بتاع ال�
 UPLOAD_FOLDER = os.path.join(BASE_DIR, 'static', 'uploads') #المجلد بتاع الصور 
 os.makedirs(UPLOAD_FOLDER, exist_ok=True) #هنا بعمل انشاء للمجلد بتاع الصور لو مش موجود
 ALLOWED_EXT = {'png','jpg','jpeg','webp','gif'} #الامتدادات المسموح بيها للصور
+
+def parse_date_field(value, label, errors, required=False):
+    value = (value or '').strip()
+    if not value:
+        if required:
+            errors.append(f"{label} مطلوب.")
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        errors.append(f"{label} غير صالح.")
+        return None
+
+def parse_number_field(value, label, errors, minimum, maximum):
+    value = (value or '').strip()
+    if not value:
+        return None
+    try:
+        number = float(value)
+    except ValueError:
+        errors.append(f"{label} يجب أن يكون رقمًا.")
+        return None
+    if not math.isfinite(number) or not minimum <= number <= maximum:
+        errors.append(f"{label} يجب أن يكون بين {minimum} و{maximum}.")
+        return None
+    return number
+
+def redirect_with_validation_errors(errors, endpoint, **values):
+    for error in errors:
+        flash(error, 'danger')
+    return redirect(url_for(endpoint, **values))
 
 # ---------------- Models ----------------
 class Donor(db.Model):
@@ -123,6 +156,8 @@ def check_eligibility(donor: dict):
     return True, "مؤهّل للتبرع"
 
 BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']
+PRODUCT_TYPES = ['Whole', 'RBC', 'Plasma']
+TEST_OUTCOMES = ['negative', 'positive']
 
 # توافق فصائل الدم
 COMPATIBILITY = {
@@ -256,39 +291,63 @@ CHRONIC_OPTIONS = [
 @app.route("/", methods=['GET','POST'])
 def index():
     if request.method == 'POST':
-        # بحطط بيانات المتبرع الجديد
-        full_name = request.form.get('full_name')
-        phone = request.form.get('phone') or None
-        address = request.form.get('address') or None
-        blood_group = request.form.get('blood_group') or None
-        dob = request.form.get('date_of_birth') or None
-        last = request.form.get('last_donation_date') or None
-        weight = request.form.get('weight') or None
-        hb = request.form.get('hemoglobin') or None
+        errors = []
+        full_name = (request.form.get('full_name') or '').strip()
+        phone = (request.form.get('phone') or '').strip() or None
+        address = (request.form.get('address') or '').strip() or None
+        blood_group = (request.form.get('blood_group') or '').strip()
+        dob_date = parse_date_field(request.form.get('date_of_birth'), 'تاريخ الميلاد', errors, required=True)
+        last_date = parse_date_field(request.form.get('last_donation_date'), 'تاريخ آخر تبرع', errors)
+        weight_f = parse_number_field(request.form.get('weight'), 'الوزن', errors, 1, 400)
+        hb_f = parse_number_field(request.form.get('hemoglobin'), 'الهيموغلوبين', errors, 1, 30)
 
-        dob_date = date.fromisoformat(dob) if dob else None
-        last_date = date.fromisoformat(last) if last else None
-        weight_f = float(weight) if weight else None
-        hb_f = float(hb) if hb else None
+        if not full_name:
+            errors.append("الاسم الكامل مطلوب.")
+        elif len(full_name) > 200:
+            errors.append("الاسم الكامل يجب ألا يتجاوز 200 حرف.")
+        if blood_group not in BLOOD_GROUPS:
+            errors.append("اختر فصيلة دم صحيحة.")
+        if phone and (
+            not re.fullmatch(r'[\d+().\-\s]{7,20}', phone)
+            or not 7 <= len(re.findall(r'\d', phone)) <= 15
+        ):
+            errors.append("أدخل رقم هاتف صحيحًا (من 7 إلى 15 رقمًا).")
+        if address and len(address) > 400:
+            errors.append("العنوان يجب ألا يتجاوز 400 حرف.")
+        if dob_date and dob_date > date.today():
+            errors.append("تاريخ الميلاد لا يمكن أن يكون في المستقبل.")
+        if last_date and last_date > date.today():
+            errors.append("تاريخ آخر تبرع لا يمكن أن يكون في المستقبل.")
+        if dob_date and last_date and last_date < dob_date:
+            errors.append("تاريخ آخر تبرع يجب أن يأتي بعد تاريخ الميلاد.")
 
         # بتعامل مع الامراض المزمنة
         conds = request.form.getlist('chronic') or []
         other_cond = request.form.get('chronic_other') or ''
+        if any(condition not in CHRONIC_OPTIONS for condition in conds):
+            errors.append("اختر الأمراض المزمنة من الخيارات المتاحة.")
         if other_cond.strip():
             conds.append(other_cond.strip())
+        if len(other_cond.strip()) > 200:
+            errors.append("وصف الحالة الأخرى يجب ألا يتجاوز 200 حرف.")
         chronic_json = json.dumps(conds, ensure_ascii=False)
 
-        # رفع الصورة لو موجودة
+        # Validate uploads before saving anything.
         photo = request.files.get('photo')
         photo_filename = None
         if photo and photo.filename:
             fname = secure_filename(photo.filename)
             ext = fname.rsplit('.',1)[-1].lower() if '.' in fname else ''
-            if ext in ALLOWED_EXT:
-                fname = f"{int(datetime.utcnow().timestamp())}_{fname}"
-                save_path = os.path.join(UPLOAD_FOLDER, fname)
-                photo.save(save_path)
-                photo_filename = fname
+            if not fname or ext not in ALLOWED_EXT:
+                errors.append("صيغة الصورة غير مدعومة. استخدم PNG أو JPG أو WEBP أو GIF.")
+            else:
+                photo_filename = f"{int(datetime.utcnow().timestamp())}_{fname}"
+
+        if errors:
+            return redirect_with_validation_errors(errors, 'index')
+
+        if photo_filename:
+            photo.save(os.path.join(UPLOAD_FOLDER, photo_filename))
 
         donor = Donor(
             full_name=full_name, phone=phone, address=address,
@@ -355,11 +414,11 @@ def index():
         <div class="row">
           <div class="col-md-6 mb-2">
             <label class="form-label">الاسم الكامل</label>
-            <input class="form-control" name="full_name" required>
+            <input class="form-control" name="full_name" maxlength="200" required>
           </div>
           <div class="col-md-6 mb-2">
             <label class="form-label">فصيلة الدم</label>
-            <select class="form-select" name="blood_group">
+            <select class="form-select" name="blood_group" required>
               <option value="">اختر الفصيلة</option>
               {% for group in blood_groups %}
                 <option value="{{ group }}">{{ group }}</option>
@@ -371,30 +430,30 @@ def index():
         <div class="row">
           <div class="col-md-4 mb-2">
             <label class="form-label">تاريخ الميلاد</label>
-            <input class="form-control" type="date" name="date_of_birth">
+            <input class="form-control" type="date" name="date_of_birth" max="{{ today }}" required>
           </div>
           <div class="col-md-4 mb-2">
             <label class="form-label">تاريخ آخر تبرع (إن وجد)</label>
-            <input class="form-control" type="date" name="last_donation_date">
+            <input class="form-control" type="date" name="last_donation_date" max="{{ today }}">
           </div>
           <div class="col-md-2 mb-2">
             <label class="form-label">الوزن (كجم)</label>
-            <input class="form-control" type="number" step="0.1" name="weight">
+            <input class="form-control" type="number" min="1" max="400" step="0.1" name="weight">
           </div>
           <div class="col-md-2 mb-2">
             <label class="form-label">الهيموغلوبين (g/dL)</label>
-            <input class="form-control" type="number" step="0.1" name="hemoglobin">
+            <input class="form-control" type="number" min="1" max="30" step="0.1" name="hemoglobin">
           </div>
         </div>
 
         <div class="row">
           <div class="col-md-4 mb-2">
             <label class="form-label">الهاتف</label>
-            <input class="form-control" name="phone" placeholder="رقم الهاتف">
+            <input class="form-control" type="tel" name="phone" maxlength="20" placeholder="رقم الهاتف">
           </div>
           <div class="col-md-8 mb-2">
             <label class="form-label">العنوان</label>
-            <input class="form-control" name="address" placeholder="المدينة/المنطقة/العنوان">
+            <input class="form-control" name="address" maxlength="400" placeholder="المدينة/المنطقة/العنوان">
           </div>
         </div>
 
@@ -407,12 +466,12 @@ def index():
               {% endfor %}
             </div>
             <div class="mt-2">
-              <input class="form-control" name="chronic_other" placeholder="أخرى (اذكر)">
+              <input class="form-control" name="chronic_other" maxlength="200" placeholder="أخرى (اذكر)">
             </div>
           </div>
           <div class="col-md-4 mb-2">
             <label class="form-label">صورة المتبرع (اختياري)</label>
-            <input class="form-control" type="file" name="photo" accept="image/*">
+            <input class="form-control" type="file" name="photo" accept=".png,.jpg,.jpeg,.webp,.gif">
             <div class="small-muted mt-1">مكان حفظ الصورة: static/uploads/</div>
           </div>
         </div>
@@ -496,7 +555,8 @@ def index():
     {% endblock %}
     """, donors_info=donors_info, chronic_options=CHRONIC_OPTIONS,
          eligible_count=eligible_count, available_units=available_units,
-         pending_requests=pending_requests, blood_groups=BLOOD_GROUPS)
+         pending_requests=pending_requests, blood_groups=BLOOD_GROUPS,
+         today=date.today().isoformat())
 
 # يعرض تفاصيل المتبرع وسجل التبرعات
 @app.route("/donor/<int:donor_id>")
@@ -561,28 +621,40 @@ def create_donation(donor_id):
     donor = Donor.query.get_or_404(donor_id)
 
     if request.method == 'POST':
-        # قراءة بيانات من الفورم
-        donation_date_str = request.form.get('donation_date') or date.today().isoformat()
-        donation_time_str = request.form.get('donation_time') or None  # optional time input
-        try:
-            donation_date = date.fromisoformat(donation_date_str)
-        except Exception:
-            donation_date = date.today()
+        errors = []
+        donation_date = parse_date_field(request.form.get('donation_date'), 'تاريخ التبرع', errors, required=True)
+        donation_time_str = (request.form.get('donation_time') or '').strip()
+        volume = (request.form.get('volume_ml') or '').strip()
+        sample_id = (request.form.get('sample_id') or '').strip() or None
 
-        # التعامل مع الوقت
+        if donation_date and donation_date > date.today():
+            errors.append("تاريخ التبرع لا يمكن أن يكون في المستقبل.")
         if donation_time_str:
             try:
-                # تحويل الوقت من نص إلى datetime
-                hh, mm = map(int, donation_time_str.split(':'))
-                donation_time = datetime.combine(donation_date, datetime.min.time()).replace(hour=hh, minute=mm)
-            except Exception:
-                donation_time = datetime.utcnow()
+                parsed_time = datetime.strptime(donation_time_str, '%H:%M').time()
+            except ValueError:
+                errors.append("أدخل وقتًا صحيحًا بصيغة ساعة:دقيقة.")
+                parsed_time = None
         else:
-            donation_time = datetime.utcnow()
+            parsed_time = datetime.utcnow().time()
 
-        volume = request.form.get('volume_ml') or None
-        sample_id = request.form.get('sample_id') or None
-        vol_i = int(volume) if volume else None
+        if not volume:
+            errors.append("حجم التبرع مطلوب.")
+            vol_i = None
+        else:
+            try:
+                vol_i = int(volume)
+                if not 1 <= vol_i <= 1000:
+                    errors.append("حجم التبرع يجب أن يكون بين 1 و1000 مل.")
+            except ValueError:
+                vol_i = None
+                errors.append("حجم التبرع يجب أن يكون عددًا صحيحًا.")
+        if sample_id and len(sample_id) > 120:
+            errors.append("رقم العينة يجب ألا يتجاوز 120 حرفًا.")
+        if errors:
+            return redirect_with_validation_errors(errors, 'create_donation', donor_id=donor.id)
+
+        donation_time = datetime.combine(donation_date, parsed_time)
 
         # التحقق من أهلية المتبرع
         eligible, reason = check_eligibility({
@@ -639,7 +711,7 @@ def create_donation(donor_id):
         <div class="row">
           <div class="col-md-4 mb-2">
             <label>تاريخ التبرع</label>
-            <input class="form-control" type="date" name="donation_date" value="{{ today }}">
+            <input class="form-control" type="date" name="donation_date" value="{{ today }}" max="{{ today }}" required>
           </div>
           <div class="col-md-4 mb-2">
             <label>وقت التبرع (HH:MM)</label>
@@ -647,13 +719,13 @@ def create_donation(donor_id):
           </div>
           <div class="col-md-4 mb-2">
             <label>حجم بالمليلتر</label>
-            <input class="form-control" name="volume_ml" type="number">
+            <input class="form-control" name="volume_ml" type="number" min="1" max="1000" step="1" required>
           </div>
         </div>
         <div class="row">
           <div class="col-md-4 mb-2">
             <label>Sample ID (اختياري)</label>
-            <input class="form-control" name="sample_id">
+            <input class="form-control" name="sample_id" maxlength="120">
           </div>
         </div>
 
@@ -668,13 +740,25 @@ def lab_test(donation_id):
     donation = Donation.query.get_or_404(donation_id)
     donor = donation.donor
     if request.method == 'POST':
-        blood_group = request.form.get('blood_group') or donor.blood_group or None
-        product_type = request.form.get('product_type') or 'Whole'
-        hbv = request.form.get('hbv') or 'negative'
-        hcv = request.form.get('hcv') or 'negative'
-        hiv = request.form.get('hiv') or 'negative'
-        syph = request.form.get('syph') or 'negative'
-        notes = request.form.get('notes') or None
+        errors = []
+        blood_group = (request.form.get('blood_group') or donor.blood_group or '').strip()
+        product_type = (request.form.get('product_type') or '').strip()
+        hbv = (request.form.get('hbv') or '').strip()
+        hcv = (request.form.get('hcv') or '').strip()
+        hiv = (request.form.get('hiv') or '').strip()
+        syph = (request.form.get('syph') or '').strip()
+        notes = (request.form.get('notes') or '').strip() or None
+
+        if blood_group not in BLOOD_GROUPS:
+            errors.append("اختر فصيلة دم صحيحة.")
+        if product_type not in PRODUCT_TYPES:
+            errors.append("اختر نوع منتج صحيحًا.")
+        if any(outcome not in TEST_OUTCOMES for outcome in (hbv, hcv, hiv, syph)):
+            errors.append("أكمل نتائج الفحوصات باختيار نتيجة صحيحة لكل فحص.")
+        if notes and len(notes) > 1000:
+            errors.append("الملاحظات يجب ألا تتجاوز 1000 حرف.")
+        if errors:
+            return redirect_with_validation_errors(errors, 'lab_test', donation_id=donation.id)
 
         results = {'HBV': hbv, 'HCV': hcv, 'HIV': hiv, 'Syphilis': syph}
         donation.test_results = json.dumps(results)
@@ -714,7 +798,7 @@ def lab_test(donation_id):
         <div class="row">
           <div class="col-md-4 mb-2">
             <label>فصيلة الدم (يمكن تغييرها)</label>
-            <select class="form-select" name="blood_group">
+            <select class="form-select" name="blood_group" required>
               <option value="">اختر الفصيلة</option>
               {% for group in blood_groups %}
                 <option value="{{ group }}" {% if group == donor.blood_group %}selected{% endif %}>{{ group }}</option>
@@ -723,30 +807,32 @@ def lab_test(donation_id):
           </div>
           <div class="col-md-4 mb-2">
             <label>نوع المنتج</label>
-            <select class="form-control" name="product_type">
-              <option>Whole</option>
-              <option>RBC</option>
-              <option>Plasma</option>
+            <select class="form-select" name="product_type" required>
+              <option value="">اختر نوع المنتج</option>
+              {% for product in product_types %}
+                <option value="{{ product }}">{{ product }}</option>
+              {% endfor %}
             </select>
           </div>
           <div class="col-md-4 mb-2">
             <label>ملاحظات</label>
-            <input class="form-control" name="notes">
+            <input class="form-control" name="notes" maxlength="1000">
           </div>
         </div>
 
         <h6 class="mt-3">نتائج الفحوصات</h6>
         <div class="row">
-          <div class="col-md-3"><label>HBV</label><select class="form-control" name="hbv"><option>negative</option><option>positive</option></select></div>
-          <div class="col-md-3"><label>HCV</label><select class="form-control" name="hcv"><option>negative</option><option>positive</option></select></div>
-          <div class="col-md-3"><label>HIV</label><select class="form-control" name="hiv"><option>negative</option><option>positive</option></select></div>
-          <div class="col-md-3"><label>Syphilis</label><select class="form-control" name="syph"><option>negative</option><option>positive</option></select></div>
+          <div class="col-md-3"><label>HBV</label><select class="form-select" name="hbv" required>{% for outcome in test_outcomes %}<option value="{{ outcome }}">{{ outcome }}</option>{% endfor %}</select></div>
+          <div class="col-md-3"><label>HCV</label><select class="form-select" name="hcv" required>{% for outcome in test_outcomes %}<option value="{{ outcome }}">{{ outcome }}</option>{% endfor %}</select></div>
+          <div class="col-md-3"><label>HIV</label><select class="form-select" name="hiv" required>{% for outcome in test_outcomes %}<option value="{{ outcome }}">{{ outcome }}</option>{% endfor %}</select></div>
+          <div class="col-md-3"><label>Syphilis</label><select class="form-select" name="syph" required>{% for outcome in test_outcomes %}<option value="{{ outcome }}">{{ outcome }}</option>{% endfor %}</select></div>
         </div>
 
         <button class="btn btn-primary mt-3">حفظ نتائج وإنشاء وحدة (إن كانت سلبية)</button>
       </form>
     {% endblock %}
-    """, donation=donation, donor=donor, blood_groups=BLOOD_GROUPS)
+    """, donation=donation, donor=donor, blood_groups=BLOOD_GROUPS,
+         product_types=PRODUCT_TYPES, test_outcomes=TEST_OUTCOMES)
 
 # عرض المخزون
 @app.route("/inventory")
@@ -797,11 +883,30 @@ def reserve_unit(unit_id):
 @app.route("/requests", methods=['GET','POST'])
 def requests_list():
     if request.method == 'POST':
-        requester = request.form.get('requester_name') or 'Unknown'
-        required_blood_group = request.form.get('required_blood_group')
-        product_type = request.form.get('product_type') or 'Whole'
-        quantity = int(request.form.get('quantity') or 1)
+        errors = []
+        requester = (request.form.get('requester_name') or '').strip()
+        required_blood_group = (request.form.get('required_blood_group') or '').strip()
+        product_type = (request.form.get('product_type') or '').strip()
+        quantity_value = (request.form.get('quantity') or '').strip()
         urgency = request.form.get('urgency') or 'normal'
+
+        if not requester:
+            errors.append("اسم الجهة أو المستشفى مطلوب.")
+        elif len(requester) > 200:
+            errors.append("اسم الجهة يجب ألا يتجاوز 200 حرف.")
+        if required_blood_group not in BLOOD_GROUPS:
+            errors.append("اختر فصيلة دم صحيحة.")
+        if product_type not in PRODUCT_TYPES:
+            errors.append("اختر نوع منتج صحيحًا.")
+        try:
+            quantity = int(quantity_value)
+            if not 1 <= quantity <= 1000:
+                errors.append("الكمية يجب أن تكون بين 1 و1000.")
+        except ValueError:
+            quantity = None
+            errors.append("أدخل كمية صحيحة.")
+        if errors:
+            return redirect_with_validation_errors(errors, 'requests_list')
 
         req = BloodRequest(requester_name=requester, required_blood_group=required_blood_group,
                            product_type=product_type, quantity=quantity, urgency=urgency)
@@ -818,7 +923,7 @@ def requests_list():
         <div class="row">
           <div class="col-md-4">
             <label>اسم الجهة / المستشفى</label>
-            <input class="form-control" name="requester_name">
+            <input class="form-control" name="requester_name" maxlength="200" required>
           </div>
           <div class="col-md-3">
             <label>فصيلة الدم المطلوبة</label>
@@ -831,11 +936,15 @@ def requests_list():
           </div>
           <div class="col-md-2">
             <label>الكمية</label>
-            <input class="form-control" name="quantity" type="number" value="1">
+            <input class="form-control" name="quantity" type="number" min="1" max="1000" step="1" value="1" required>
           </div>
           <div class="col-md-3">
             <label>الهدف (نوع المنتج)</label>
-            <select class="form-control" name="product_type"><option>Whole</option><option>RBC</option><option>Plasma</option></select>
+            <select class="form-select" name="product_type" required>
+              {% for product in product_types %}
+                <option value="{{ product }}">{{ product }}</option>
+              {% endfor %}
+            </select>
           </div>
         </div>
         <button class="btn btn-primary mt-2">إرسال الطلب</button>
@@ -860,7 +969,7 @@ def requests_list():
         </tbody>
       </table>
     {% endblock %}
-    """, reqs=reqs, blood_groups=BLOOD_GROUPS)
+    """, reqs=reqs, blood_groups=BLOOD_GROUPS, product_types=PRODUCT_TYPES)
 
 @app.route("/requests/fulfill/<int:request_id>", methods=['GET','POST'])
 def fulfill_request(request_id):
