@@ -16,7 +16,7 @@
             <td>{{ u.status }}</td>
             <td>
               {% if u.status == 'available' %}
-                <a class="btn btn-sm btn-success" href="{{ url_for('reserve_unit', unit_id=u.id) }}">حجز</a>
+                <a class="btn btn-sm btn-success" href="{{ url_for('inventory.reserve_unit', unit_id=u.id) }}">حجز</a>
               {% else %}
                 -
               {% endif %}

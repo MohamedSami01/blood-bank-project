@@ -42,7 +42,7 @@
             <td>{{ t.volume_ml or '-' }}</td>
             <td>{{ t.status }}</td>
             <td>
-              <a class="btn btn-sm btn-primary" href="{{ url_for('lab_test', donation_id=t.id) }}">إدخال نتائج المعمل</a>
+              <a class="btn btn-sm btn-primary" href="{{ url_for('donations.lab_test', donation_id=t.id) }}">إدخال نتائج المعمل</a>
             </td>
           </tr>
         {% endfor %}

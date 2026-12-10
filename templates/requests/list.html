@@ -45,7 +45,7 @@
             <td>{{ r.quantity }}</td>
             <td>{{ r.status }}</td>
             <td>
-              <a class="btn btn-sm btn-success" href="{{ url_for('fulfill_request', request_id=r.id) }}">مطابقة و تلبية</a>
+              <a class="btn btn-sm btn-success" href="{{ url_for('requests.fulfill_request', request_id=r.id) }}">مطابقة و تلبية</a>
             </td>
           </tr>
         {% endfor %}

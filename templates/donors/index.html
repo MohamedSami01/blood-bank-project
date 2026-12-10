@@ -144,8 +144,8 @@
           </td>
           <td style="max-width:300px;white-space:normal;">{{ item.reason }}</td>
           <td>
-            <a class="btn btn-sm btn-success" href="{{ url_for('create_donation', donor_id=d.id) }}"><svg class="icon" aria-hidden="true"><use href="#icon-bandaid"/></svg> تسجيل تبرع</a>
-            <a class="btn btn-sm btn-info" href="{{ url_for('view_donor', donor_id=d.id) }}"><svg class="icon" aria-hidden="true"><use href="#icon-eye"/></svg> عرض</a>
+            <a class="btn btn-sm btn-success" href="{{ url_for('donations.create_donation', donor_id=d.id) }}"><svg class="icon" aria-hidden="true"><use href="#icon-bandaid"/></svg> تسجيل تبرع</a>
+            <a class="btn btn-sm btn-info" href="{{ url_for('donors.view_donor', donor_id=d.id) }}"><svg class="icon" aria-hidden="true"><use href="#icon-eye"/></svg> عرض</a>
           </td>
         </tr>
       {% endfor %}
