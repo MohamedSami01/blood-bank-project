@@ -191,8 +191,9 @@ BASE_HTML = """
   <title>نظام إدارة بنك الدم - متكامل</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.rtl.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
   <style>
-    :root{--brand:#4c0c58;--brand-dark:#34023d;--brand-soft:#f5eaf3;--brand-gradient:linear-gradient(110deg,#921b62 0%,#4c0c58 52%,#6e185f 100%);--ink:#202938;--muted:#697586;--surface:#fff;--line:#e7eaf0}
+    :root{--brand:#4c0c58;--brand-dark:#34023d;--brand-soft:#f5eaf3;--brand-gradient:linear-gradient(110deg,#921b62 0%,#4c0c58 52%,#6e185f 100%);--ink:#202938;--muted:#697586;--surface:#fff;--line:#e7eaf0;--bs-danger:#4c0c58;--bs-danger-rgb:76,12,88;--bs-danger-text-emphasis:#34023d;--bs-danger-bg-subtle:#f5eaf3;--bs-danger-border-subtle:#d8c8e2}
     body{padding:24px 0;background:#f4f6f9;color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
     .container{max-width:1440px}
     .app-header{display:flex;justify-content:space-between;align-items:center;gap:20px;background:var(--surface);padding:18px 22px;margin-bottom:24px;border:1px solid var(--line);border-radius:16px;box-shadow:0 4px 18px rgba(24,39,75,.045)}
@@ -217,10 +218,20 @@ BASE_HTML = """
     .form-label{font-weight:600;font-size:.92rem}
     .form-control,.form-select{border-color:#dce1e8;border-radius:9px;min-height:42px}
     .form-control:focus,.form-select:focus{border-color:#9f6b9f;box-shadow:0 0 0 .2rem rgba(76,12,88,.14)}
+    .form-control.is-invalid,.form-select.is-invalid{border-color:#9f6b9f;background-image:none;box-shadow:0 0 0 .15rem rgba(76,12,88,.1)}
+    .field-error{display:block;color:var(--brand);font-size:.85rem;margin-top:5px}
+    .blood-group-select{direction:ltr;text-align:left}
+    .flatpickr-calendar{direction:rtl;font-family:inherit}
+    .flatpickr-calendar .flatpickr-months .flatpickr-prev-month{right:0;left:auto}
+    .flatpickr-calendar .flatpickr-months .flatpickr-next-month{left:0;right:auto}
+    .flatpickr-calendar .flatpickr-current-month{direction:rtl}
+    .flatpickr-year-dropdown{border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink);font:inherit;font-size:.9rem;padding:3px 6px}
     .btn-primary{background:var(--brand-gradient);border-color:transparent}
     .btn-primary:hover,.btn-primary:focus-visible{background:linear-gradient(110deg,#76154f 0%,#350a3e 52%,#5a114c 100%);border-color:transparent}
     .btn-outline-primary{color:var(--brand);border-color:var(--brand)}
     .btn-outline-primary:hover,.btn-outline-primary:focus-visible{color:#fff;background:var(--brand-gradient);border-color:transparent}
+    .alert-danger{--bs-alert-color:var(--bs-danger-text-emphasis);--bs-alert-bg:var(--bs-danger-bg-subtle);--bs-alert-border-color:var(--bs-danger-border-subtle)}
+    .text-danger{color:var(--brand)!important}
     .cond-badge{margin-left:12px;display:inline-block;margin-bottom:7px}
     .table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
     .table{margin:0;vertical-align:middle}
@@ -272,6 +283,103 @@ BASE_HTML = """
   {{ content|safe }}
 
 </div>
+<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+<script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/ar.js"></script>
+<script>
+  function initializeArabicDatePickers() {
+    document.querySelectorAll('.js-date-picker').forEach((input) => {
+      if (input._flatpickr) return;
+      flatpickr(input, {
+        locale: 'ar',
+        dateFormat: 'Y-m-d',
+        altInput: true,
+        altFormat: 'd/m/Y',
+        allowInput: true,
+        disableMobile: true,
+        minDate: new Date(new Date().getFullYear() - 120, 0, 1),
+        maxDate: input.dataset.maxDate || undefined,
+        onReady: function(_, __, instance) {
+          const currentYear = new Date().getFullYear();
+          const yearSelect = document.createElement('select');
+          yearSelect.className = 'flatpickr-year-dropdown';
+          yearSelect.setAttribute('aria-label', 'اختر السنة');
+          for (let year = currentYear - 120; year <= currentYear; year += 1) {
+            const option = document.createElement('option');
+            option.value = String(year);
+            option.textContent = String(year);
+            yearSelect.appendChild(option);
+          }
+
+          instance.currentYearElement.parentElement.replaceWith(yearSelect);
+          const syncYear = () => {
+            yearSelect.value = String(instance.currentYear);
+          };
+          yearSelect.addEventListener('change', () => {
+            instance.changeYear(Number(yearSelect.value));
+          });
+          instance.config.onYearChange.push(syncYear);
+          syncYear();
+        }
+      });
+    });
+  }
+  window.addEventListener('load', initializeArabicDatePickers, {once: true});
+
+  function initializeArabicFormValidation() {
+    function messageFor(field) {
+      const validity = field.validity;
+      if (validity.valueMissing) return 'هذا الحقل مطلوب.';
+      if (validity.typeMismatch) return 'أدخل قيمة بصيغة صحيحة.';
+      if (validity.patternMismatch) return 'تحقق من تنسيق القيمة المدخلة.';
+      if (validity.rangeUnderflow) return 'القيمة أقل من الحد المسموح.';
+      if (validity.rangeOverflow) return 'القيمة أكبر من الحد المسموح.';
+      if (validity.stepMismatch || validity.badInput) return 'أدخل قيمة صحيحة.';
+      return 'راجع قيمة هذا الحقل.';
+    }
+
+    function updateFieldError(field) {
+      let feedback = field.nextElementSibling;
+      if (field.checkValidity()) {
+        field.classList.remove('is-invalid');
+        if (feedback && feedback.classList.contains('field-error')) feedback.remove();
+        return true;
+      }
+
+      field.classList.add('is-invalid');
+      if (!feedback || !feedback.classList.contains('field-error')) {
+        feedback = document.createElement('div');
+        feedback.className = 'field-error';
+        feedback.setAttribute('role', 'alert');
+        field.insertAdjacentElement('afterend', feedback);
+      }
+      feedback.textContent = messageFor(field);
+      return false;
+    }
+
+    document.querySelectorAll('form').forEach((form) => {
+      form.noValidate = true;
+      const fields = Array.from(form.elements).filter((field) => field.willValidate);
+      fields.forEach((field) => {
+        field.addEventListener('input', () => {
+          if (field.classList.contains('is-invalid')) updateFieldError(field);
+        });
+        field.addEventListener('change', () => {
+          if (field.classList.contains('is-invalid')) updateFieldError(field);
+        });
+      });
+
+      form.addEventListener('submit', (event) => {
+        const invalidFields = fields.filter((field) => !updateFieldError(field));
+        if (invalidFields.length) {
+          event.preventDefault();
+          invalidFields[0].focus();
+          invalidFields[0].scrollIntoView({behavior: 'smooth', block: 'center'});
+        }
+      });
+    });
+  }
+  window.addEventListener('load', initializeArabicFormValidation, {once: true});
+</script>
 </body>
 </html>
 """
@@ -418,7 +526,7 @@ def index():
           </div>
           <div class="col-md-6 mb-2">
             <label class="form-label">فصيلة الدم</label>
-            <select class="form-select" name="blood_group" required>
+            <select class="form-select blood-group-select" dir="ltr" name="blood_group" required>
               <option value="">اختر الفصيلة</option>
               {% for group in blood_groups %}
                 <option value="{{ group }}">{{ group }}</option>
@@ -430,11 +538,11 @@ def index():
         <div class="row">
           <div class="col-md-4 mb-2">
             <label class="form-label">تاريخ الميلاد</label>
-            <input class="form-control" type="date" name="date_of_birth" max="{{ today }}" required>
+            <input class="form-control js-date-picker" type="text" name="date_of_birth" data-max-date="{{ today }}" placeholder="يوم/شهر/سنة" autocomplete="off" required>
           </div>
           <div class="col-md-4 mb-2">
             <label class="form-label">تاريخ آخر تبرع (إن وجد)</label>
-            <input class="form-control" type="date" name="last_donation_date" max="{{ today }}">
+            <input class="form-control js-date-picker" type="text" name="last_donation_date" data-max-date="{{ today }}" placeholder="يوم/شهر/سنة" autocomplete="off">
           </div>
           <div class="col-md-2 mb-2">
             <label class="form-label">الوزن (كجم)</label>
@@ -711,7 +819,7 @@ def create_donation(donor_id):
         <div class="row">
           <div class="col-md-4 mb-2">
             <label>تاريخ التبرع</label>
-            <input class="form-control" type="date" name="donation_date" value="{{ today }}" max="{{ today }}" required>
+            <input class="form-control js-date-picker" type="text" name="donation_date" value="{{ today }}" data-max-date="{{ today }}" placeholder="يوم/شهر/سنة" autocomplete="off" required>
           </div>
           <div class="col-md-4 mb-2">
             <label>وقت التبرع (HH:MM)</label>
@@ -798,7 +906,7 @@ def lab_test(donation_id):
         <div class="row">
           <div class="col-md-4 mb-2">
             <label>فصيلة الدم (يمكن تغييرها)</label>
-            <select class="form-select" name="blood_group" required>
+            <select class="form-select blood-group-select" dir="ltr" name="blood_group" required>
               <option value="">اختر الفصيلة</option>
               {% for group in blood_groups %}
                 <option value="{{ group }}" {% if group == donor.blood_group %}selected{% endif %}>{{ group }}</option>
@@ -927,7 +1035,7 @@ def requests_list():
           </div>
           <div class="col-md-3">
             <label>فصيلة الدم المطلوبة</label>
-            <select class="form-select" name="required_blood_group" required>
+            <select class="form-select blood-group-select" dir="ltr" name="required_blood_group" required>
               <option value="">اختر الفصيلة</option>
               {% for group in blood_groups %}
                 <option value="{{ group }}">{{ group }}</option>
