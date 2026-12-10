@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block content %}
+<h4>إنشاء طلب دم</h4>
+      <form method="post" class="request-form mb-3">
+        <div class="row">
+          <div class="col-md-4">
+            <label for="requester-name">اسم الجهة / المستشفى</label>
+            <input class="form-control" id="requester-name" name="requester_name" maxlength="200" required>
+          </div>
+          <div class="col-md-3">
+            <label for="request-blood-group">فصيلة الدم المطلوبة</label>
+            <select class="form-select blood-group-select ltr-select" id="request-blood-group" dir="ltr" name="required_blood_group" required>
+              <option value="">اختر الفصيلة</option>
+              {% for group in blood_groups %}
+                <option value="{{ group }}">{{ group }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label for="request-quantity">الكمية</label>
+            <input class="form-control" id="request-quantity" name="quantity" type="number" min="1" max="1000" step="1" value="1" required>
+          </div>
+          <div class="col-md-3">
+            <label for="request-product-type">الهدف (نوع المنتج)</label>
+            <select class="form-select product-type-select ltr-select" id="request-product-type" dir="ltr" name="product_type" required>
+              {% for product in product_types %}
+                <option value="{{ product }}">{{ product }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+        <button class="btn btn-primary mt-2">إرسال الطلب</button>
+      </form>
+
+      <h5>قائمة الطلبات</h5>
+      <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>#</th><th>الجهة</th><th>فصيلة</th><th>كمية</th><th>الحالة</th><th>إجراءات</th></tr></thead>
+        <tbody>
+        {% for r in reqs %}
+          <tr>
+            <td>{{ loop.index }}</td>
+            <td>{{ r.requester_name }}</td>
+            <td>{{ r.required_blood_group }}</td>
+            <td>{{ r.quantity }}</td>
+            <td>{{ r.status }}</td>
+            <td>
+              <a class="btn btn-sm btn-success" href="{{ url_for('fulfill_request', request_id=r.id) }}">مطابقة و تلبية</a>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+{% endblock %}

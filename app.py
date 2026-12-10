@@ -1,26 +1,74 @@
 # app.py (UPDATED: uploads, phone/address, chronic conditions, donation timestamp)
 from datetime import date, datetime, timedelta #التعامل مع التواريخ والوقت
+import gzip
 import json #للتعامل مع الامراض المزمنة
 import math
 import os #لرفع الصور لو موجودة
 import re
-from flask import Flask, request, redirect, url_for, render_template_string, flash
+from flask import Flask, request, redirect, url_for, render_template_string, flash, send_from_directory
 from flask_sqlalchemy import SQLAlchemy
+from PIL import Image, ImageOps, UnidentifiedImageError
 from werkzeug.utils import secure_filename
 
 # ---------------- App + DB setup ----------------
-app = Flask(__name__)
+app = Flask(__name__, static_folder=None)
 app.config['SECRET_KEY'] = 'dev-secret'  # غيّره لما تنشر
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///bloodbank.db'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+app.config['SEND_FILE_MAX_AGE_DEFAULT'] = timedelta(days=365)
 
 db = SQLAlchemy(app)
 
+BASE_DIR = os.path.dirname(__file__)
+STATIC_FOLDER = os.path.join(BASE_DIR, 'static')
+
+@app.route('/static/<path:filename>', endpoint='static')
+def serve_static(filename):
+    return send_from_directory(STATIC_FOLDER, filename)
+
+@app.after_request
+def compress_response(response):
+    if (
+        response.status_code < 200
+        or response.status_code >= 300
+        or 'gzip' in (response.headers.get('Content-Encoding') or '').lower()
+        or 'gzip' not in (request.headers.get('Accept-Encoding') or '').lower()
+        or not response.headers.get('Content-Type', '').startswith(('text/', 'application/javascript', 'application/json'))
+    ):
+        return response
+
+    response.direct_passthrough = False
+    payload = response.get_data()
+    if len(payload) < 500:
+        return response
+
+    response.set_data(gzip.compress(payload, compresslevel=6))
+    response.headers['Content-Encoding'] = 'gzip'
+    response.headers['Content-Length'] = str(len(response.get_data()))
+    response.vary.add('Accept-Encoding')
+    return response
+
 # Upload config
-BASE_DIR = os.path.dirname(__file__) #المسار الاساسي بتاع المشروع
 UPLOAD_FOLDER = os.path.join(BASE_DIR, 'static', 'uploads') #المجلد بتاع الصور 
 os.makedirs(UPLOAD_FOLDER, exist_ok=True) #هنا بعمل انشاء للمجلد بتاع الصور لو مش موجود
 ALLOWED_EXT = {'png','jpg','jpeg','webp','gif'} #الامتدادات المسموح بيها للصور
+
+def save_optimized_photo(photo):
+    image = ImageOps.exif_transpose(Image.open(photo.stream))
+    if image.mode not in {'RGB', 'RGBA'}:
+        image = image.convert('RGBA' if 'transparency' in image.info else 'RGB')
+    image.thumbnail((800, 800), Image.Resampling.LANCZOS)
+    filename = f"{int(datetime.utcnow().timestamp())}_{os.path.splitext(secure_filename(photo.filename))[0]}.webp"
+    image.save(os.path.join(UPLOAD_FOLDER, filename), 'WEBP', quality=82, method=6)
+    return filename
+
+def optimized_photo_filename(filename):
+    webp_filename = f"{os.path.splitext(filename)[0]}.webp"
+    if os.path.exists(os.path.join(UPLOAD_FOLDER, webp_filename)):
+        return webp_filename
+    return filename
+
+app.jinja_env.filters['optimized_photo_filename'] = optimized_photo_filename
 
 def parse_date_field(value, label, errors, required=False):
     value = (value or '').strip()
@@ -188,18 +236,19 @@ BASE_HTML = """
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="نظام إدارة بنك الدم لتسجيل المتبرعين وإدارة التبرعات والمخزون وطلبات الدم.">
   <title>نظام إدارة بنك الدم - متكامل</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.rtl.min.css" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+  <link href="{{ url_for('static', filename='vendor/bootstrap.rtl.purged.css') }}" rel="stylesheet">
   <style>
     :root{--brand:#4c0c58;--brand-dark:#34023d;--brand-soft:#f5eaf3;--brand-gradient:linear-gradient(110deg,#921b62 0%,#4c0c58 52%,#6e185f 100%);--ink:#202938;--muted:#697586;--surface:#fff;--line:#e7eaf0;--bs-danger:#4c0c58;--bs-danger-rgb:76,12,88;--bs-danger-text-emphasis:#34023d;--bs-danger-bg-subtle:#f5eaf3;--bs-danger-border-subtle:#d8c8e2}
-    body{padding:24px 0;background:#f4f6f9;color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+    body{padding:24px 24px 24px 0;background:#f4f6f9;color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
     .container{max-width:1440px}
     .app-header{display:flex;justify-content:space-between;align-items:center;gap:20px;background:var(--surface);padding:18px 22px;margin-bottom:24px;border:1px solid var(--line);border-radius:16px;box-shadow:0 4px 18px rgba(24,39,75,.045)}
     .brand{display:flex;align-items:center;gap:12px;min-width:0}
     .logo{height:46px;width:46px;object-fit:contain}
     .brand-mark{display:grid;place-items:center;width:46px;height:46px;border-radius:14px;background:var(--brand-soft);color:var(--brand);font-size:1.45rem}
+    .icon{width:1em;height:1em;fill:currentColor;vertical-align:-.125em;flex:none}
     .brand h1{font-size:1.15rem;font-weight:750;margin:0}
     .brand small{display:block;color:var(--muted);margin-top:3px}
     .main-nav{display:grid;grid-template-columns:repeat(4,auto);gap:6px;padding:6px;background:#f8f3f8;border:1px solid var(--line);border-radius:14px}
@@ -231,20 +280,6 @@ BASE_HTML = """
     .custom-select-option[aria-selected="true"]{background:var(--brand-gradient);color:#fff}
     .field-error{display:block;color:var(--brand);font-size:.85rem;margin-top:5px}
     .ltr-select{direction:ltr;text-align:left;background-position:right .75rem center,right .75rem center;padding-right:2.25rem;padding-left:.75rem}
-    .flatpickr-calendar{direction:rtl;font-family:inherit}
-    .flatpickr-calendar .flatpickr-months .flatpickr-prev-month{right:0;left:auto}
-    .flatpickr-calendar .flatpickr-months .flatpickr-next-month{left:0;right:auto}
-    .flatpickr-calendar .flatpickr-current-month{direction:rtl;display:flex;align-items:center;justify-content:center;gap:6px}
-    .flatpickr-picker-trigger{border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink);font:inherit;font-size:.9rem;line-height:1.2;padding:4px 8px;cursor:pointer}
-    .flatpickr-picker-trigger:hover,.flatpickr-picker-trigger:focus-visible{border-color:var(--brand);color:var(--brand)}
-    .flatpickr-picker-panel{position:absolute;top:38px;left:8px;right:8px;z-index:5;max-height:240px;overflow-y:auto;padding:10px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(24,39,75,.16)}
-    .flatpickr-picker-panel[hidden]{display:none}
-    .flatpickr-picker-grid{display:grid;gap:6px}
-    .flatpickr-year-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
-    .flatpickr-month-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
-    .flatpickr-picker-option{min-height:34px;border:0;border-radius:7px;background:#f7f4f8;color:var(--ink);font:inherit;cursor:pointer}
-    .flatpickr-picker-option:hover,.flatpickr-picker-option:focus-visible{background:var(--brand-soft);color:var(--brand)}
-    .flatpickr-picker-option.is-selected{background:var(--brand);color:#fff}
     .btn-primary{background:var(--brand-gradient);border-color:transparent}
     .btn-primary:hover,.btn-primary:focus-visible{background:linear-gradient(110deg,#76154f 0%,#350a3e 52%,#5a114c 100%);border-color:transparent}
     .btn-outline-primary{color:var(--brand);border-color:var(--brand)}
@@ -262,7 +297,7 @@ BASE_HTML = """
     .donor-profile{max-width:900px;margin:0 auto;align-items:center}
     .donor-profile-details{text-align:center}
     .donor-profile-details h4{margin-bottom:20px}
-    .request-form{margin-inline-end:24px}
+    .request-form{margin-right:24px}
     .table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
     .table{margin:0;vertical-align:middle}
     .table thead th{background:#f7f8fa;color:#505b6b;font-size:.86rem;font-weight:700;white-space:nowrap;border-bottom:1px solid var(--line)}
@@ -271,11 +306,11 @@ BASE_HTML = """
     [hidden]{display:none!important}
     .donor-search-wrap{flex:0 1 360px;max-width:360px}
     .donor-search{max-width:none;padding-inline-start:2.5rem}
-    .donor-search-wrap .bi-search{position:absolute;inset-inline-start:14px;top:14px;color:var(--muted);pointer-events:none}
+    .donor-search-wrap>.icon{position:absolute;inset-inline-start:14px;top:14px;color:var(--muted);pointer-events:none}
     .donor-search-count{display:block;margin-top:6px;color:var(--muted);font-size:.82rem}
     .alert{border-radius:10px}
     @media(max-width:768px){
-      body{padding:12px 0}
+      body{padding:12px 12px 12px 0}
       body>:not(.container):not(.flatpickr-calendar):not(.custom-select-panel):not(script){width:calc(100% - 24px);max-width:1440px;margin-left:auto;margin-right:auto}
       .row{margin-left:0;margin-right:0}
       .app-header{align-items:flex-start;flex-direction:column;padding:16px}
@@ -285,7 +320,6 @@ BASE_HTML = """
       body form>.btn{width:100%;min-height:46px}
       .donor-search-wrap{flex-basis:auto;width:100%;max-width:none}
       .donor-search{width:100%}
-      .request-form{margin-inline-end:0}
       .table-wrap{max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain}
       .section-card{padding:16px}
       .summary-grid{margin-inline:0}
@@ -293,21 +327,37 @@ BASE_HTML = """
   </style>
 </head>
 <body>
+<svg aria-hidden="true" width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="icon-droplet" viewBox="0 0 24 24"><path d="M12 2S5 10 5 15a7 7 0 0 0 14 0c0-5-7-13-7-13Zm0 17a4 4 0 0 1-4-4h2a2 2 0 0 0 2 2Z"/></symbol>
+    <symbol id="icon-house" viewBox="0 0 24 24"><path d="M3 11 12 3l9 8h-3v9h-5v-6h-2v6H6v-9Z"/></symbol>
+    <symbol id="icon-list" viewBox="0 0 24 24"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></symbol>
+    <symbol id="icon-box" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7Zm0 2.2L5.7 7.7 12 11l6.3-3.3ZM5 9.5v6l6 3.3v-6Zm14 0-6 3.3v6l6-3.3Z"/></symbol>
+    <symbol id="icon-envelope" viewBox="0 0 24 24"><path d="M3 5h18v14H3Zm2 2v1l7 5 7-5V7l-7 5Z"/></symbol>
+    <symbol id="icon-person-plus" viewBox="0 0 24 24"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm-7 9v-2a7 7 0 0 1 14 0v2Zm15-10h2v2h-2v2h-2v-2h-2v-2h2V9h2Z"/></symbol>
+    <symbol id="icon-people" viewBox="0 0 24 24"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm7-1a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM2 21v-2a7 7 0 0 1 14 0v2Zm14-2v2h6v-2a5 5 0 0 0-4-4.9 7 7 0 0 1 3 4.9Z"/></symbol>
+    <symbol id="icon-heart" viewBox="0 0 24 24"><path d="M12 21 3.5 13A5.5 5.5 0 0 1 12 6a5.5 5.5 0 0 1 8.5 7ZM4 12h4l2-3 3 6 2-3h5"/></symbol>
+    <symbol id="icon-bandaid" viewBox="0 0 24 24"><path d="M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3Zm3 5h6v2H9Zm0 4h6v2H9Z"/></symbol>
+    <symbol id="icon-eye" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Zm10 4a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z"/></symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24"><path d="M10 4a6 6 0 1 0 3.7 10.7L20 21l2-2-6.3-6.3A6 6 0 0 0 10 4Zm0 2a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"/></symbol>
+    <symbol id="icon-person" viewBox="0 0 24 24"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm-8 9a8 8 0 0 1 16 0Z"/></symbol>
+  </defs>
+</svg>
 <div class="container">
   <header class="app-header">
     <div class="brand">
-      <img src="{{ url_for('static', filename='img/logo.png') }}" class="logo" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'">
-      <span class="brand-mark" style="display:none"><i class="bi bi-droplet-half"></i></span>
+      <img src="{{ url_for('static', filename='img/logo.webp') }}" class="logo" width="46" height="46" alt="" fetchpriority="high" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'">
+      <span class="brand-mark" style="display:none"><svg class="icon" aria-hidden="true"><use href="#icon-droplet"/></svg></span>
       <div>
         <h1>نظام إدارة بنك الدم</h1>
         <small>إدارة المتبرعين والمخزون والطلبات</small>
       </div>
     </div>
     <nav class="main-nav" aria-label="التنقل الرئيسي">
-      <a class="btn btn-sm {% if request.endpoint in ['index', 'view_donor'] %}active{% endif %}" href="{{ url_for('index') }}" {% if request.endpoint in ['index', 'view_donor'] %}aria-current="page"{% endif %}><i class="bi bi-house"></i> الرئيسية</a>
-      <a class="btn btn-sm {% if request.endpoint in ['donation_list', 'create_donation', 'lab_test'] %}active{% endif %}" href="{{ url_for('donation_list') }}" {% if request.endpoint in ['donation_list', 'create_donation', 'lab_test'] %}aria-current="page"{% endif %}><i class="bi bi-list-ul"></i> سجل التبرعات</a>
-      <a class="btn btn-sm {% if request.endpoint == 'inventory' %}active{% endif %}" href="{{ url_for('inventory') }}" {% if request.endpoint == 'inventory' %}aria-current="page"{% endif %}><i class="bi bi-box-seam"></i> المخزون</a>
-      <a class="btn btn-sm {% if request.endpoint in ['requests_list', 'fulfill_request'] %}active{% endif %}" href="{{ url_for('requests_list') }}" {% if request.endpoint in ['requests_list', 'fulfill_request'] %}aria-current="page"{% endif %}><i class="bi bi-envelope-paper"></i> الطلبات</a>
+      <a class="btn btn-sm {% if request.endpoint in ['index', 'view_donor'] %}active{% endif %}" href="{{ url_for('index') }}" {% if request.endpoint in ['index', 'view_donor'] %}aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#icon-house"/></svg> الرئيسية</a>
+      <a class="btn btn-sm {% if request.endpoint in ['donation_list', 'create_donation', 'lab_test'] %}active{% endif %}" href="{{ url_for('donation_list') }}" {% if request.endpoint in ['donation_list', 'create_donation', 'lab_test'] %}aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#icon-list"/></svg> سجل التبرعات</a>
+      <a class="btn btn-sm {% if request.endpoint == 'inventory' %}active{% endif %}" href="{{ url_for('inventory') }}" {% if request.endpoint == 'inventory' %}aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#icon-box"/></svg> المخزون</a>
+      <a class="btn btn-sm {% if request.endpoint in ['requests_list', 'fulfill_request'] %}active{% endif %}" href="{{ url_for('requests_list') }}" {% if request.endpoint in ['requests_list', 'fulfill_request'] %}aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#icon-envelope"/></svg> الطلبات</a>
     </nav>
   </header>
 
@@ -322,111 +372,7 @@ BASE_HTML = """
   {{ content|safe }}
 
 </div>
-<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
-<script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/ar.js"></script>
 <script>
-  function initializeArabicDatePickers() {
-    document.querySelectorAll('.js-date-picker').forEach((input) => {
-      if (input._flatpickr) return;
-      flatpickr(input, {
-        locale: 'ar',
-        dateFormat: 'Y-m-d',
-        altInput: true,
-        altFormat: 'd/m/Y',
-        allowInput: true,
-        disableMobile: true,
-        minDate: new Date(new Date().getFullYear() - 120, 0, 1),
-        maxDate: input.dataset.maxDate || undefined,
-        onReady: function(_, __, instance) {
-          const currentYear = new Date().getFullYear();
-          const monthButton = document.createElement('button');
-          monthButton.type = 'button';
-          monthButton.className = 'flatpickr-picker-trigger';
-          monthButton.setAttribute('aria-label', 'اختر الشهر');
-          const yearButton = document.createElement('button');
-          yearButton.type = 'button';
-          yearButton.className = 'flatpickr-picker-trigger';
-          yearButton.setAttribute('aria-label', 'اختر السنة');
-
-          const pickerPanel = document.createElement('div');
-          pickerPanel.className = 'flatpickr-picker-panel';
-          pickerPanel.hidden = true;
-          const yearGrid = document.createElement('div');
-          yearGrid.className = 'flatpickr-picker-grid flatpickr-year-grid';
-          const monthGrid = document.createElement('div');
-          monthGrid.className = 'flatpickr-picker-grid flatpickr-month-grid';
-
-          for (let year = currentYear; year >= currentYear - 120; year -= 1) {
-            const option = document.createElement('button');
-            option.type = 'button';
-            option.className = 'flatpickr-picker-option';
-            option.textContent = String(year);
-            option.dataset.year = String(year);
-            option.addEventListener('click', () => {
-              instance.changeYear(year);
-              pickerPanel.hidden = true;
-            });
-            yearGrid.appendChild(option);
-          }
-
-          instance.l10n.months.longhand.forEach((month, index) => {
-            const option = document.createElement('button');
-            option.type = 'button';
-            option.className = 'flatpickr-picker-option';
-            option.textContent = month;
-            option.dataset.month = String(index);
-            option.addEventListener('click', () => {
-              instance.changeMonth(index - instance.currentMonth);
-              pickerPanel.hidden = true;
-            });
-            monthGrid.appendChild(option);
-          });
-
-          const syncPicker = () => {
-            monthButton.textContent = instance.l10n.months.longhand[instance.currentMonth];
-            yearButton.textContent = String(instance.currentYear);
-            yearGrid.querySelectorAll('[data-year]').forEach((option) => {
-              const selected = Number(option.dataset.year) === instance.currentYear;
-              option.classList.toggle('is-selected', selected);
-              option.setAttribute('aria-pressed', String(selected));
-            });
-            monthGrid.querySelectorAll('[data-month]').forEach((option) => {
-              const selected = Number(option.dataset.month) === instance.currentMonth;
-              option.classList.toggle('is-selected', selected);
-              option.setAttribute('aria-pressed', String(selected));
-            });
-          };
-          const togglePicker = (type) => {
-            const opening = pickerPanel.hidden || pickerPanel.dataset.type !== type;
-            pickerPanel.hidden = !opening;
-            if (opening) {
-              pickerPanel.dataset.type = type;
-              pickerPanel.replaceChildren(type === 'year' ? yearGrid : monthGrid);
-              syncPicker();
-              pickerPanel.querySelector('.is-selected')?.scrollIntoView({block: 'nearest'});
-            }
-          };
-
-          monthButton.addEventListener('click', () => togglePicker('month'));
-          yearButton.addEventListener('click', () => togglePicker('year'));
-          pickerPanel.addEventListener('keydown', (event) => {
-            if (event.key === 'Escape') {
-              pickerPanel.hidden = true;
-              yearButton.focus();
-            }
-          });
-          instance.monthElements[0].replaceWith(monthButton);
-          instance.currentYearElement.parentElement.replaceWith(yearButton);
-          instance.calendarContainer.appendChild(pickerPanel);
-          instance.config.onYearChange.push(syncPicker);
-          instance.config.onMonthChange.push(syncPicker);
-          syncPicker();
-        }
-      });
-    });
-  }
-  window.addEventListener('load', initializeArabicDatePickers, {once: true});
-
   function initializeCustomSelects() {
     const instances = [];
     let selectIndex = 0;
@@ -562,7 +508,7 @@ BASE_HTML = """
       closeAll();
     }, true);
   }
-  window.addEventListener('load', initializeCustomSelects, {once: true});
+  window.addEventListener('DOMContentLoaded', initializeCustomSelects, {once: true});
 
   function initializeArabicFormValidation() {
     document.querySelectorAll('form [required]').forEach((field) => {
@@ -634,7 +580,7 @@ BASE_HTML = """
       });
     });
   }
-  window.addEventListener('load', initializeArabicFormValidation, {once: true});
+  window.addEventListener('DOMContentLoaded', initializeArabicFormValidation, {once: true});
 </script>
 </body>
 </html>
@@ -705,13 +651,13 @@ def index():
             if not fname or ext not in ALLOWED_EXT:
                 errors.append("صيغة الصورة غير مدعومة. استخدم PNG أو JPG أو WEBP أو GIF.")
             else:
-                photo_filename = f"{int(datetime.utcnow().timestamp())}_{fname}"
+                try:
+                    photo_filename = save_optimized_photo(photo)
+                except (UnidentifiedImageError, OSError):
+                    errors.append("تعذر قراءة ملف الصورة. استخدم صورة صالحة.")
 
         if errors:
             return redirect_with_validation_errors(errors, 'index')
-
-        if photo_filename:
-            photo.save(os.path.join(UPLOAD_FOLDER, photo_filename))
 
         donor = Donor(
             full_name=full_name, phone=phone, address=address,
@@ -759,14 +705,14 @@ def index():
         <h2>لوحة إدارة المتبرعين</h2>
         <p>نظرة سريعة على بنك الدم وسجّل المتبرعين الجدد من مكان واحد.</p>
       </div>
-      <a class="btn btn-primary donor-cta" href="#donor-form"><i class="bi bi-person-plus"></i> تسجيل متبرع</a>
+      <a class="btn btn-primary donor-cta" href="#donor-form"><svg class="icon" aria-hidden="true"><use href="#icon-person-plus"/></svg> تسجيل متبرع</a>
     </section>
 
     <section class="summary-grid row g-3 mb-4" aria-label="ملخص بنك الدم">
-      <div class="col-6 col-lg-3"><div class="card stat-card"><span class="stat-icon"><i class="bi bi-people"></i></span><div><div class="stat-value">{{ donors_info|length }}</div><div class="stat-label">إجمالي المتبرعين</div></div></div></div>
-      <div class="col-6 col-lg-3"><div class="card stat-card"><span class="stat-icon"><i class="bi bi-heart-pulse"></i></span><div><div class="stat-value">{{ eligible_count }}</div><div class="stat-label">مؤهلون للتبرع</div></div></div></div>
-      <div class="col-6 col-lg-3"><div class="card stat-card"><span class="stat-icon"><i class="bi bi-box-seam"></i></span><div><div class="stat-value">{{ available_units }}</div><div class="stat-label">وحدات متاحة</div></div></div></div>
-      <div class="col-6 col-lg-3"><div class="card stat-card"><span class="stat-icon"><i class="bi bi-envelope-paper"></i></span><div><div class="stat-value">{{ pending_requests }}</div><div class="stat-label">طلبات قيد الانتظار</div></div></div></div>
+      <div class="col-6 col-lg-3"><div class="card stat-card"><span class="stat-icon"><svg class="icon" aria-hidden="true"><use href="#icon-people"/></svg></span><div><div class="stat-value">{{ donors_info|length }}</div><div class="stat-label">إجمالي المتبرعين</div></div></div></div>
+      <div class="col-6 col-lg-3"><div class="card stat-card"><span class="stat-icon"><svg class="icon" aria-hidden="true"><use href="#icon-heart"/></svg></span><div><div class="stat-value">{{ eligible_count }}</div><div class="stat-label">مؤهلون للتبرع</div></div></div></div>
+      <div class="col-6 col-lg-3"><div class="card stat-card"><span class="stat-icon"><svg class="icon" aria-hidden="true"><use href="#icon-box"/></svg></span><div><div class="stat-value">{{ available_units }}</div><div class="stat-label">وحدات متاحة</div></div></div></div>
+      <div class="col-6 col-lg-3"><div class="card stat-card"><span class="stat-icon"><svg class="icon" aria-hidden="true"><use href="#icon-envelope"/></svg></span><div><div class="stat-value">{{ pending_requests }}</div><div class="stat-label">طلبات قيد الانتظار</div></div></div></div>
     </section>
 
     <div class="card section-card" id="donor-form">
@@ -777,12 +723,12 @@ def index():
       <form method="post" enctype="multipart/form-data">
         <div class="row">
           <div class="col-md-6 mb-2">
-            <label class="form-label">الاسم الكامل</label>
-            <input class="form-control" name="full_name" maxlength="200" required>
+            <label class="form-label" for="donor-full-name">الاسم الكامل</label>
+            <input class="form-control" id="donor-full-name" name="full_name" maxlength="200" required>
           </div>
           <div class="col-md-6 mb-2">
-            <label class="form-label">فصيلة الدم</label>
-            <select class="form-select blood-group-select ltr-select" dir="ltr" name="blood_group" required>
+            <label class="form-label" for="donor-blood-group">فصيلة الدم</label>
+            <select class="form-select blood-group-select ltr-select" id="donor-blood-group" dir="ltr" name="blood_group" required>
               <option value="">اختر الفصيلة</option>
               {% for group in blood_groups %}
                 <option value="{{ group }}">{{ group }}</option>
@@ -793,31 +739,31 @@ def index():
 
         <div class="row">
           <div class="col-md-4 mb-2">
-            <label class="form-label">تاريخ الميلاد</label>
-            <input class="form-control js-date-picker" type="text" name="date_of_birth" data-max-date="{{ today }}" placeholder="يوم/شهر/سنة" autocomplete="off" required>
+            <label class="form-label" for="donor-date-of-birth">تاريخ الميلاد</label>
+            <input class="form-control" id="donor-date-of-birth" type="date" name="date_of_birth" max="{{ today }}" autocomplete="off" required>
           </div>
           <div class="col-md-4 mb-2">
-            <label class="form-label">تاريخ آخر تبرع (إن وجد)</label>
-            <input class="form-control js-date-picker" type="text" name="last_donation_date" data-max-date="{{ today }}" placeholder="يوم/شهر/سنة" autocomplete="off">
+            <label class="form-label" for="donor-last-donation">تاريخ آخر تبرع (إن وجد)</label>
+            <input class="form-control" id="donor-last-donation" type="date" name="last_donation_date" max="{{ today }}" autocomplete="off">
           </div>
           <div class="col-md-2 mb-2">
-            <label class="form-label">الوزن (كجم)</label>
-            <input class="form-control" type="number" min="1" max="400" step="0.1" name="weight">
+            <label class="form-label" for="donor-weight">الوزن (كجم)</label>
+            <input class="form-control" id="donor-weight" type="number" min="1" max="400" step="0.1" name="weight">
           </div>
           <div class="col-md-2 mb-2">
-            <label class="form-label">الهيموغلوبين (g/dL)</label>
-            <input class="form-control" type="number" min="1" max="30" step="0.1" name="hemoglobin">
+            <label class="form-label" for="donor-hemoglobin">الهيموغلوبين (g/dL)</label>
+            <input class="form-control" id="donor-hemoglobin" type="number" min="1" max="30" step="0.1" name="hemoglobin">
           </div>
         </div>
 
         <div class="row">
           <div class="col-md-4 mb-2">
-            <label class="form-label">الهاتف</label>
-            <input class="form-control" type="tel" name="phone" maxlength="20" placeholder="رقم الهاتف">
+            <label class="form-label" for="donor-phone">الهاتف</label>
+            <input class="form-control" id="donor-phone" type="tel" name="phone" maxlength="20" placeholder="رقم الهاتف">
           </div>
           <div class="col-md-8 mb-2">
-            <label class="form-label">العنوان</label>
-            <input class="form-control" name="address" maxlength="400" placeholder="المدينة/المنطقة/العنوان">
+            <label class="form-label" for="donor-address">العنوان</label>
+            <input class="form-control" id="donor-address" name="address" maxlength="400" placeholder="المدينة/المنطقة/العنوان">
           </div>
         </div>
 
@@ -826,22 +772,22 @@ def index():
             <label class="form-label">الأمراض المزمنة (اختر إن وُجد)</label>
             <div>
               {% for opt in chronic_options %}
-                <label class="cond-badge"><input type="checkbox" name="chronic" value="{{ opt }}"> {{ opt }}</label>
+                <label class="cond-badge" for="chronic-condition-{{ loop.index }}"><input id="chronic-condition-{{ loop.index }}" type="checkbox" name="chronic" value="{{ opt }}"> {{ opt }}</label>
               {% endfor %}
             </div>
             <div class="mt-2">
-              <input class="form-control" name="chronic_other" maxlength="200" placeholder="أخرى (اذكر)">
+              <input class="form-control" name="chronic_other" maxlength="200" placeholder="أخرى (اذكر)" aria-label="مرض مزمن آخر">
             </div>
           </div>
           <div class="col-md-4 mb-2">
-            <label class="form-label">صورة المتبرع (اختياري)</label>
-            <input class="form-control" type="file" name="photo" accept=".png,.jpg,.jpeg,.webp,.gif">
+            <label class="form-label" for="donor-photo">صورة المتبرع (اختياري)</label>
+            <input class="form-control" id="donor-photo" type="file" name="photo" accept=".png,.jpg,.jpeg,.webp,.gif">
             <div class="small-muted mt-1">مكان حفظ الصورة: static/uploads/</div>
           </div>
         </div>
 
         <div class="donor-form-actions">
-          <button class="btn btn-primary donor-submit"><i class="bi bi-person-plus"></i> حفظ بيانات المتبرع</button>
+          <button class="btn btn-primary donor-submit"><svg class="icon" aria-hidden="true"><use href="#icon-person-plus"/></svg> حفظ بيانات المتبرع</button>
         </div>
       </form>
     </div>
@@ -853,7 +799,7 @@ def index():
         <div class="section-subtitle">ابحث بالاسم أو الهاتف أو فصيلة الدم.</div>
       </div>
       <div class="donor-search-wrap position-relative" role="search">
-        <i class="bi bi-search" aria-hidden="true"></i>
+        <svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg>
         <input type="search" class="form-control donor-search" id="donor-search" placeholder="ابحث بالاسم أو الهاتف أو الفصيلة..." aria-label="البحث في قائمة المتبرعين" aria-controls="donor-table" autocomplete="off">
         <small class="donor-search-count" id="donor-search-count" aria-live="polite"></small>
       </div>
@@ -869,9 +815,9 @@ def index():
           <td>
             <div class="d-flex align-items-center">
             {% if d.photo_filename %}
-              <img src="{{ url_for('static', filename='uploads/' ~ d.photo_filename) }}" style="height:48px; width:48px; object-fit:cover; border-radius:6px; margin-left:8px;">
+              <img src="{{ url_for('static', filename='uploads/' ~ (d.photo_filename|optimized_photo_filename)) }}" alt="صورة المتبرع {{ d.full_name }}" width="48" height="48" loading="lazy" decoding="async" style="height:48px; width:48px; object-fit:cover; border-radius:6px; margin-left:8px;">
             {% else %}
-              <i class="bi bi-person-circle" style="font-size:28px; margin-left:8px;"></i>
+              <svg class="icon" aria-hidden="true" style="font-size:28px; margin-left:8px;"><use href="#icon-person"/></svg>
             {% endif %}
             <div><div class="fw-semibold">{{ d.full_name }}</div><div class="small-muted">مسجل: {{ d.created_at.date() }}</div></div>
             </div>
@@ -898,8 +844,8 @@ def index():
           </td>
           <td style="max-width:300px;white-space:normal;">{{ item.reason }}</td>
           <td>
-            <a class="btn btn-sm btn-success" href="{{ url_for('create_donation', donor_id=d.id) }}"><i class="bi bi-bandaid-fill"></i> تسجيل تبرع</a>
-            <a class="btn btn-sm btn-info" href="{{ url_for('view_donor', donor_id=d.id) }}"><i class="bi bi-eye"></i> عرض</a>
+            <a class="btn btn-sm btn-success" href="{{ url_for('create_donation', donor_id=d.id) }}"><svg class="icon" aria-hidden="true"><use href="#icon-bandaid"/></svg> تسجيل تبرع</a>
+            <a class="btn btn-sm btn-info" href="{{ url_for('view_donor', donor_id=d.id) }}"><svg class="icon" aria-hidden="true"><use href="#icon-eye"/></svg> عرض</a>
           </td>
         </tr>
       {% endfor %}
@@ -961,9 +907,9 @@ def view_donor(donor_id):
         </div>
         <div class="col-md-4 text-center">
           {% if d.photo_filename %}
-            <img src="{{ url_for('static', filename='uploads/' ~ d.photo_filename) }}" style="max-width:100%; border-radius:6px;">
+            <img src="{{ url_for('static', filename='uploads/' ~ (d.photo_filename|optimized_photo_filename)) }}" alt="صورة المتبرع {{ d.full_name }}" width="360" height="360" loading="lazy" decoding="async" style="max-width:100%; border-radius:6px;">
           {% else %}
-            <i class="bi bi-person-circle" style="font-size:120px;"></i>
+            <svg class="icon" aria-hidden="true" style="font-size:120px;"><use href="#icon-person"/></svg>
           {% endif %}
         </div>
       </div>
@@ -1086,22 +1032,22 @@ def create_donation(donor_id):
       <form method="post">
         <div class="row">
           <div class="col-md-4 mb-2">
-            <label>تاريخ التبرع</label>
-            <input class="form-control js-date-picker" type="text" name="donation_date" value="{{ today }}" data-max-date="{{ today }}" placeholder="يوم/شهر/سنة" autocomplete="off" required>
+            <label for="donation-date">تاريخ التبرع</label>
+            <input class="form-control" id="donation-date" type="date" name="donation_date" value="{{ today }}" max="{{ today }}" autocomplete="off" required>
           </div>
           <div class="col-md-4 mb-2">
-            <label>وقت التبرع (HH:MM)</label>
-            <input class="form-control" type="time" name="donation_time" value="{{ now_time }}">
+            <label for="donation-time">وقت التبرع (HH:MM)</label>
+            <input class="form-control" id="donation-time" type="time" name="donation_time" value="{{ now_time }}">
           </div>
           <div class="col-md-4 mb-2">
-            <label>حجم بالمليلتر</label>
-            <input class="form-control" name="volume_ml" type="number" min="1" max="1000" step="1" required>
+            <label for="donation-volume">حجم بالمليلتر</label>
+            <input class="form-control" id="donation-volume" name="volume_ml" type="number" min="1" max="1000" step="1" required>
           </div>
         </div>
         <div class="row">
           <div class="col-md-4 mb-2">
-            <label>Sample ID (اختياري)</label>
-            <input class="form-control" name="sample_id" maxlength="120">
+            <label for="donation-sample-id">Sample ID (اختياري)</label>
+            <input class="form-control" id="donation-sample-id" name="sample_id" maxlength="120">
           </div>
         </div>
 
@@ -1173,8 +1119,8 @@ def lab_test(donation_id):
       <form method="post">
         <div class="row">
           <div class="col-md-4 mb-2">
-            <label>فصيلة الدم (يمكن تغييرها)</label>
-            <select class="form-select blood-group-select ltr-select" dir="ltr" name="blood_group" required>
+            <label for="lab-blood-group">فصيلة الدم (يمكن تغييرها)</label>
+            <select class="form-select blood-group-select ltr-select" id="lab-blood-group" dir="ltr" name="blood_group" required>
               <option value="">اختر الفصيلة</option>
               {% for group in blood_groups %}
                 <option value="{{ group }}" {% if group == donor.blood_group %}selected{% endif %}>{{ group }}</option>
@@ -1182,8 +1128,8 @@ def lab_test(donation_id):
             </select>
           </div>
           <div class="col-md-4 mb-2">
-            <label>نوع المنتج</label>
-            <select class="form-select product-type-select ltr-select" dir="ltr" name="product_type" required>
+            <label for="lab-product-type">نوع المنتج</label>
+            <select class="form-select product-type-select ltr-select" id="lab-product-type" dir="ltr" name="product_type" required>
               <option value="">اختر نوع المنتج</option>
               {% for product in product_types %}
                 <option value="{{ product }}">{{ product }}</option>
@@ -1191,17 +1137,17 @@ def lab_test(donation_id):
             </select>
           </div>
           <div class="col-md-4 mb-2">
-            <label>ملاحظات</label>
-            <input class="form-control" name="notes" maxlength="1000">
+            <label for="lab-notes">ملاحظات</label>
+            <input class="form-control" id="lab-notes" name="notes" maxlength="1000">
           </div>
         </div>
 
         <h6 class="mt-3">نتائج الفحوصات</h6>
         <div class="row">
-          <div class="col-md-3"><label>HBV</label><select class="form-select ltr-select" dir="ltr" name="hbv" required>{% for outcome in test_outcomes %}<option value="{{ outcome }}">{{ outcome }}</option>{% endfor %}</select></div>
-          <div class="col-md-3"><label>HCV</label><select class="form-select ltr-select" dir="ltr" name="hcv" required>{% for outcome in test_outcomes %}<option value="{{ outcome }}">{{ outcome }}</option>{% endfor %}</select></div>
-          <div class="col-md-3"><label>HIV</label><select class="form-select ltr-select" dir="ltr" name="hiv" required>{% for outcome in test_outcomes %}<option value="{{ outcome }}">{{ outcome }}</option>{% endfor %}</select></div>
-          <div class="col-md-3"><label>Syphilis</label><select class="form-select ltr-select" dir="ltr" name="syph" required>{% for outcome in test_outcomes %}<option value="{{ outcome }}">{{ outcome }}</option>{% endfor %}</select></div>
+          <div class="col-md-3"><label for="lab-hbv">HBV</label><select class="form-select ltr-select" id="lab-hbv" dir="ltr" name="hbv" required>{% for outcome in test_outcomes %}<option value="{{ outcome }}">{{ outcome }}</option>{% endfor %}</select></div>
+          <div class="col-md-3"><label for="lab-hcv">HCV</label><select class="form-select ltr-select" id="lab-hcv" dir="ltr" name="hcv" required>{% for outcome in test_outcomes %}<option value="{{ outcome }}">{{ outcome }}</option>{% endfor %}</select></div>
+          <div class="col-md-3"><label for="lab-hiv">HIV</label><select class="form-select ltr-select" id="lab-hiv" dir="ltr" name="hiv" required>{% for outcome in test_outcomes %}<option value="{{ outcome }}">{{ outcome }}</option>{% endfor %}</select></div>
+          <div class="col-md-3"><label for="lab-syphilis">Syphilis</label><select class="form-select ltr-select" id="lab-syphilis" dir="ltr" name="syph" required>{% for outcome in test_outcomes %}<option value="{{ outcome }}">{{ outcome }}</option>{% endfor %}</select></div>
         </div>
 
         <button class="btn btn-primary mt-3">حفظ نتائج وإنشاء وحدة (إن كانت سلبية)</button>
@@ -1300,12 +1246,12 @@ def requests_list():
       <form method="post" class="request-form mb-3">
         <div class="row">
           <div class="col-md-4">
-            <label>اسم الجهة / المستشفى</label>
-            <input class="form-control" name="requester_name" maxlength="200" required>
+            <label for="requester-name">اسم الجهة / المستشفى</label>
+            <input class="form-control" id="requester-name" name="requester_name" maxlength="200" required>
           </div>
           <div class="col-md-3">
-            <label>فصيلة الدم المطلوبة</label>
-            <select class="form-select blood-group-select ltr-select" dir="ltr" name="required_blood_group" required>
+            <label for="request-blood-group">فصيلة الدم المطلوبة</label>
+            <select class="form-select blood-group-select ltr-select" id="request-blood-group" dir="ltr" name="required_blood_group" required>
               <option value="">اختر الفصيلة</option>
               {% for group in blood_groups %}
                 <option value="{{ group }}">{{ group }}</option>
@@ -1313,12 +1259,12 @@ def requests_list():
             </select>
           </div>
           <div class="col-md-2">
-            <label>الكمية</label>
-            <input class="form-control" name="quantity" type="number" min="1" max="1000" step="1" value="1" required>
+            <label for="request-quantity">الكمية</label>
+            <input class="form-control" id="request-quantity" name="quantity" type="number" min="1" max="1000" step="1" value="1" required>
           </div>
           <div class="col-md-3">
-            <label>الهدف (نوع المنتج)</label>
-            <select class="form-select product-type-select ltr-select" dir="ltr" name="product_type" required>
+            <label for="request-product-type">الهدف (نوع المنتج)</label>
+            <select class="form-select product-type-select ltr-select" id="request-product-type" dir="ltr" name="product_type" required>
               {% for product in product_types %}
                 <option value="{{ product }}">{{ product }}</option>
               {% endfor %}

@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-heading donor-page-heading">
+      <div>
+        <h2>لوحة إدارة المتبرعين</h2>
+        <p>نظرة سريعة على بنك الدم وسجّل المتبرعين الجدد من مكان واحد.</p>
+      </div>
+      <a class="btn btn-primary donor-cta" href="#donor-form"><svg class="icon" aria-hidden="true"><use href="#icon-person-plus"/></svg> تسجيل متبرع</a>
+    </section>
+
+    <section class="summary-grid row g-3 mb-4" aria-label="ملخص بنك الدم">
+      <div class="col-6 col-lg-3"><div class="card stat-card"><span class="stat-icon"><svg class="icon" aria-hidden="true"><use href="#icon-people"/></svg></span><div><div class="stat-value">{{ donors_info|length }}</div><div class="stat-label">إجمالي المتبرعين</div></div></div></div>
+      <div class="col-6 col-lg-3"><div class="card stat-card"><span class="stat-icon"><svg class="icon" aria-hidden="true"><use href="#icon-heart"/></svg></span><div><div class="stat-value">{{ eligible_count }}</div><div class="stat-label">مؤهلون للتبرع</div></div></div></div>
+      <div class="col-6 col-lg-3"><div class="card stat-card"><span class="stat-icon"><svg class="icon" aria-hidden="true"><use href="#icon-box"/></svg></span><div><div class="stat-value">{{ available_units }}</div><div class="stat-label">وحدات متاحة</div></div></div></div>
+      <div class="col-6 col-lg-3"><div class="card stat-card"><span class="stat-icon"><svg class="icon" aria-hidden="true"><use href="#icon-envelope"/></svg></span><div><div class="stat-value">{{ pending_requests }}</div><div class="stat-label">طلبات قيد الانتظار</div></div></div></div>
+    </section>
+
+    <div class="card section-card" id="donor-form">
+      <div class="mb-3">
+        <h3 class="section-title">تسجيل متبرع جديد</h3>
+        <div class="section-subtitle">أدخل البيانات الأساسية والطبية لتقييم أهلية المتبرع.</div>
+      </div>
+      <form method="post" enctype="multipart/form-data">
+        <div class="row">
+          <div class="col-md-6 mb-2">
+            <label class="form-label" for="donor-full-name">الاسم الكامل</label>
+            <input class="form-control" id="donor-full-name" name="full_name" maxlength="200" required>
+          </div>
+          <div class="col-md-6 mb-2">
+            <label class="form-label" for="donor-blood-group">فصيلة الدم</label>
+            <select class="form-select blood-group-select ltr-select" id="donor-blood-group" dir="ltr" name="blood_group" required>
+              <option value="">اختر الفصيلة</option>
+              {% for group in blood_groups %}
+                <option value="{{ group }}">{{ group }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="col-md-4 mb-2">
+            <label class="form-label" for="donor-date-of-birth">تاريخ الميلاد</label>
+            <input class="form-control" id="donor-date-of-birth" type="date" name="date_of_birth" max="{{ today }}" autocomplete="off" required>
+          </div>
+          <div class="col-md-4 mb-2">
+            <label class="form-label" for="donor-last-donation">تاريخ آخر تبرع (إن وجد)</label>
+            <input class="form-control" id="donor-last-donation" type="date" name="last_donation_date" max="{{ today }}" autocomplete="off">
+          </div>
+          <div class="col-md-2 mb-2">
+            <label class="form-label" for="donor-weight">الوزن (كجم)</label>
+            <input class="form-control" id="donor-weight" type="number" min="1" max="400" step="0.1" name="weight">
+          </div>
+          <div class="col-md-2 mb-2">
+            <label class="form-label" for="donor-hemoglobin">الهيموغلوبين (g/dL)</label>
+            <input class="form-control" id="donor-hemoglobin" type="number" min="1" max="30" step="0.1" name="hemoglobin">
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="col-md-4 mb-2">
+            <label class="form-label" for="donor-phone">الهاتف</label>
+            <input class="form-control" id="donor-phone" type="tel" name="phone" maxlength="20" placeholder="رقم الهاتف">
+          </div>
+          <div class="col-md-8 mb-2">
+            <label class="form-label" for="donor-address">العنوان</label>
+            <input class="form-control" id="donor-address" name="address" maxlength="400" placeholder="المدينة/المنطقة/العنوان">
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="col-md-8 mb-2">
+            <label class="form-label">الأمراض المزمنة (اختر إن وُجد)</label>
+            <div>
+              {% for opt in chronic_options %}
+                <label class="cond-badge" for="chronic-condition-{{ loop.index }}"><input id="chronic-condition-{{ loop.index }}" type="checkbox" name="chronic" value="{{ opt }}"> {{ opt }}</label>
+              {% endfor %}
+            </div>
+            <div class="mt-2">
+              <input class="form-control" name="chronic_other" maxlength="200" placeholder="أخرى (اذكر)" aria-label="مرض مزمن آخر">
+            </div>
+          </div>
+          <div class="col-md-4 mb-2">
+            <label class="form-label" for="donor-photo">صورة المتبرع (اختياري)</label>
+            <input class="form-control" id="donor-photo" type="file" name="photo" accept=".png,.jpg,.jpeg,.webp,.gif">
+            <div class="small-muted mt-1">مكان حفظ الصورة: static/uploads/</div>
+          </div>
+        </div>
+
+        <div class="donor-form-actions">
+          <button class="btn btn-primary donor-submit"><svg class="icon" aria-hidden="true"><use href="#icon-person-plus"/></svg> حفظ بيانات المتبرع</button>
+        </div>
+      </form>
+    </div>
+
+    <section class="card section-card">
+    <div class="page-heading mb-3">
+      <div>
+        <h3 class="section-title">قائمة المتبرعين</h3>
+        <div class="section-subtitle">ابحث بالاسم أو الهاتف أو فصيلة الدم.</div>
+      </div>
+      <div class="donor-search-wrap position-relative" role="search">
+        <svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg>
+        <input type="search" class="form-control donor-search" id="donor-search" placeholder="ابحث بالاسم أو الهاتف أو الفصيلة..." aria-label="البحث في قائمة المتبرعين" aria-controls="donor-table" autocomplete="off">
+        <small class="donor-search-count" id="donor-search-count" aria-live="polite"></small>
+      </div>
+    </div>
+    <div class="table-wrap">
+    <table class="table table-hover" id="donor-table">
+      <thead><tr><th>#</th><th>الاسم</th><th>فصيلة</th><th>الهاتف</th><th>العمر</th><th>آخر تبرع</th><th>أهلية</th><th>أمراض مزمنة</th><th>سبب / ملاحظة</th><th>إجراءات</th></tr></thead>
+      <tbody>
+      {% for item in donors_info %}
+        {% set d = item.donor %}
+        <tr class="donor-row" data-search="{{ d.full_name }} {{ d.phone or '' }} {{ d.blood_group or '' }}">
+          <td>{{ loop.index }}</td>
+          <td>
+            <div class="d-flex align-items-center">
+            {% if d.photo_filename %}
+              <img src="{{ url_for('static', filename='uploads/' ~ (d.photo_filename|optimized_photo_filename)) }}" alt="صورة المتبرع {{ d.full_name }}" width="48" height="48" loading="lazy" decoding="async" style="height:48px; width:48px; object-fit:cover; border-radius:6px; margin-left:8px;">
+            {% else %}
+              <svg class="icon" aria-hidden="true" style="font-size:28px; margin-left:8px;"><use href="#icon-person"/></svg>
+            {% endif %}
+            <div><div class="fw-semibold">{{ d.full_name }}</div><div class="small-muted">مسجل: {{ d.created_at.date() }}</div></div>
+            </div>
+          </td>
+          <td>{{ d.blood_group or '-' }}</td>
+          <td>{{ d.phone or '-' }}</td>
+          <td>{{ item.age or '-' }}</td>
+          <td>{{ d.last_donation_date or '-' }}</td>
+          <td>
+            {% if item.eligible %}
+              <span class="text-success">مؤهّل</span>
+            {% else %}
+              <span class="text-danger">غير مؤهّل</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if item.chronic %}
+              {% for c in item.chronic %}
+                <span class="badge bg-warning text-dark">{{ c }}</span>
+              {% endfor %}
+            {% else %}
+              -
+            {% endif %}
+          </td>
+          <td style="max-width:300px;white-space:normal;">{{ item.reason }}</td>
+          <td>
+            <a class="btn btn-sm btn-success" href="{{ url_for('create_donation', donor_id=d.id) }}"><svg class="icon" aria-hidden="true"><use href="#icon-bandaid"/></svg> تسجيل تبرع</a>
+            <a class="btn btn-sm btn-info" href="{{ url_for('view_donor', donor_id=d.id) }}"><svg class="icon" aria-hidden="true"><use href="#icon-eye"/></svg> عرض</a>
+          </td>
+        </tr>
+      {% endfor %}
+        <tr id="donor-empty" {% if donors_info %}hidden{% endif %}><td colspan="10" class="text-center text-secondary py-4">لا يوجد متبرعون مطابقون للبحث.</td></tr>
+      </tbody>
+    </table>
+    </div>
+    </section>
+    <script>
+      const donorSearch = document.getElementById('donor-search');
+      const donorRows = Array.from(document.querySelectorAll('.donor-row'));
+      const donorEmpty = document.getElementById('donor-empty');
+      const donorSearchCount = document.getElementById('donor-search-count');
+      donorSearch.addEventListener('input', () => {
+        const query = donorSearch.value.trim().toLocaleLowerCase();
+        let visibleCount = 0;
+        donorRows.forEach((row) => {
+          const matches = row.dataset.search.toLocaleLowerCase().includes(query);
+          row.hidden = !matches;
+          if (matches) visibleCount += 1;
+        });
+        donorEmpty.hidden = visibleCount > 0;
+        donorSearchCount.textContent = `عدد النتائج: ${visibleCount}`;
+      });
+      donorSearch.dispatchEvent(new Event('input'));
+    </script>
+{% endblock %}

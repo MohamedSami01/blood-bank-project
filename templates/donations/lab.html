@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block content %}
+<h4>إدخال نتائج معمل لتبرع رقم {{ donation.id }} - المتبرع: {{ donor.full_name }}</h4>
+      <form method="post">
+        <div class="row">
+          <div class="col-md-4 mb-2">
+            <label for="lab-blood-group">فصيلة الدم (يمكن تغييرها)</label>
+            <select class="form-select blood-group-select ltr-select" id="lab-blood-group" dir="ltr" name="blood_group" required>
+              <option value="">اختر الفصيلة</option>
+              {% for group in blood_groups %}
+                <option value="{{ group }}" {% if group == donor.blood_group %}selected{% endif %}>{{ group }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-4 mb-2">
+            <label for="lab-product-type">نوع المنتج</label>
+            <select class="form-select product-type-select ltr-select" id="lab-product-type" dir="ltr" name="product_type" required>
+              <option value="">اختر نوع المنتج</option>
+              {% for product in product_types %}
+                <option value="{{ product }}">{{ product }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-4 mb-2">
+            <label for="lab-notes">ملاحظات</label>
+            <input class="form-control" id="lab-notes" name="notes" maxlength="1000">
+          </div>
+        </div>
+
+        <h6 class="mt-3">نتائج الفحوصات</h6>
+        <div class="row">
+          <div class="col-md-3"><label for="lab-hbv">HBV</label><select class="form-select ltr-select" id="lab-hbv" dir="ltr" name="hbv" required>{% for outcome in test_outcomes %}<option value="{{ outcome }}">{{ outcome }}</option>{% endfor %}</select></div>
+          <div class="col-md-3"><label for="lab-hcv">HCV</label><select class="form-select ltr-select" id="lab-hcv" dir="ltr" name="hcv" required>{% for outcome in test_outcomes %}<option value="{{ outcome }}">{{ outcome }}</option>{% endfor %}</select></div>
+          <div class="col-md-3"><label for="lab-hiv">HIV</label><select class="form-select ltr-select" id="lab-hiv" dir="ltr" name="hiv" required>{% for outcome in test_outcomes %}<option value="{{ outcome }}">{{ outcome }}</option>{% endfor %}</select></div>
+          <div class="col-md-3"><label for="lab-syphilis">Syphilis</label><select class="form-select ltr-select" id="lab-syphilis" dir="ltr" name="syph" required>{% for outcome in test_outcomes %}<option value="{{ outcome }}">{{ outcome }}</option>{% endfor %}</select></div>
+        </div>
+
+        <button class="btn btn-primary mt-3">حفظ نتائج وإنشاء وحدة (إن كانت سلبية)</button>
+      </form>
+{% endblock %}

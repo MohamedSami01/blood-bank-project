@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row donor-profile">
+        <div class="col-md-8 donor-profile-details">
+          <h4>تفاصيل المتبرع</h4>
+          <dl class="row">
+            <dt class="col-sm-3">الاسم</dt><dd class="col-sm-9">{{ d.full_name }}</dd>
+            <dt class="col-sm-3">الهاتف</dt><dd class="col-sm-9">{{ d.phone or '-' }}</dd>
+            <dt class="col-sm-3">العنوان</dt><dd class="col-sm-9">{{ d.address or '-' }}</dd>
+            <dt class="col-sm-3">فصيلة الدم</dt><dd class="col-sm-9">{{ d.blood_group or '-' }}</dd>
+            <dt class="col-sm-3">تاريخ الميلاد</dt><dd class="col-sm-9">{{ d.date_of_birth or '-' }}</dd>
+            <dt class="col-sm-3">آخر تبرع</dt><dd class="col-sm-9">{{ d.last_donation_date or '-' }}</dd>
+            <dt class="col-sm-3">وزن</dt><dd class="col-sm-9">{{ d.weight or '-' }}</dd>
+            <dt class="col-sm-3">Hb</dt><dd class="col-sm-9">{{ d.hemoglobin or '-' }}</dd>
+            <dt class="col-sm-3">أمراض مزمنة</dt>
+            <dd class="col-sm-9">
+              {% if chronic %}
+                {% for c in chronic %}<span class="badge bg-warning text-dark">{{ c }}</span> {% endfor %}
+              {% else %}-{% endif %}
+            </dd>
+          </dl>
+        </div>
+        <div class="col-md-4 text-center">
+          {% if d.photo_filename %}
+            <img src="{{ url_for('static', filename='uploads/' ~ (d.photo_filename|optimized_photo_filename)) }}" alt="صورة المتبرع {{ d.full_name }}" width="360" height="360" loading="lazy" decoding="async" style="max-width:100%; border-radius:6px;">
+          {% else %}
+            <svg class="icon" aria-hidden="true" style="font-size:120px;"><use href="#icon-person"/></svg>
+          {% endif %}
+        </div>
+      </div>
+
+      <h5 class="mt-4">سجل التبرعات</h5>
+      <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>#</th><th>تاريخ</th><th>الوقت</th><th>حجم (ml)</th><th>حالة</th><th>إجراءات</th></tr></thead>
+        <tbody>
+        {% for t in d.donations %}
+          <tr>
+            <td>{{ loop.index }}</td>
+            <td>{{ t.donation_date }}</td>
+            <td>{{ t.donation_time.strftime('%Y-%m-%d %H:%M:%S') if t.donation_time else '-' }}</td>
+            <td>{{ t.volume_ml or '-' }}</td>
+            <td>{{ t.status }}</td>
+            <td>
+              <a class="btn btn-sm btn-primary" href="{{ url_for('lab_test', donation_id=t.id) }}">إدخال نتائج المعمل</a>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+{% endblock %}

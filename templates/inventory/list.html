@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+<h4>المخزون (Blood Units)</h4>
+      <div class="table-wrap">
+      <table class="table table-bordered">
+        <thead><tr><th>#</th><th>كود</th><th>فصيلة</th><th>نوع</th><th>تاريخ السحب</th><th>انتهاء الصلاحية</th><th>حالة</th><th>إجراءات</th></tr></thead>
+        <tbody>
+        {% for u in units %}
+          <tr>
+            <td>{{ loop.index }}</td>
+            <td>{{ u.unit_code }}</td>
+            <td>{{ u.blood_group }}</td>
+            <td>{{ u.product_type }}</td>
+            <td>{{ u.collection_date }}</td>
+            <td>{{ u.expiry_date }}</td>
+            <td>{{ u.status }}</td>
+            <td>
+              {% if u.status == 'available' %}
+                <a class="btn btn-sm btn-success" href="{{ url_for('reserve_unit', unit_id=u.id) }}">حجز</a>
+              {% else %}
+                -
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+{% endblock %}
