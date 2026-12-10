@@ -258,6 +258,11 @@ BASE_HTML = """
     .alert-danger{--bs-alert-color:var(--bs-danger-text-emphasis);--bs-alert-bg:var(--bs-danger-bg-subtle);--bs-alert-border-color:var(--bs-danger-border-subtle)}
     .text-danger{color:var(--brand)!important}
     .cond-badge{margin-left:12px;display:inline-block;margin-bottom:7px}
+    .cond-badge input[type="checkbox"]{accent-color:var(--brand)}
+    .donor-profile{max-width:900px;margin:0 auto;align-items:center}
+    .donor-profile-details{text-align:center}
+    .donor-profile-details h4{margin-bottom:20px}
+    .request-form{margin-inline-end:24px}
     .table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
     .table{margin:0;vertical-align:middle}
     .table thead th{background:#f7f8fa;color:#505b6b;font-size:.86rem;font-weight:700;white-space:nowrap;border-bottom:1px solid var(--line)}
@@ -280,6 +285,7 @@ BASE_HTML = """
       body form>.btn{width:100%;min-height:46px}
       .donor-search-wrap{flex-basis:auto;width:100%;max-width:none}
       .donor-search{width:100%}
+      .request-form{margin-inline-end:0}
       .table-wrap{max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain}
       .section-card{padding:16px}
       .summary-grid{margin-inline:0}
@@ -933,8 +939,8 @@ def view_donor(donor_id):
     chronic = json.loads(d.chronic_conditions) if d.chronic_conditions else []
     return render_template_string(BASE_HTML + """
     {% block content %}
-      <div class="row">
-        <div class="col-md-8">
+      <div class="row donor-profile">
+        <div class="col-md-8 donor-profile-details">
           <h4>تفاصيل المتبرع</h4>
           <dl class="row">
             <dt class="col-sm-3">الاسم</dt><dd class="col-sm-9">{{ d.full_name }}</dd>
@@ -1291,7 +1297,7 @@ def requests_list():
     return render_template_string(BASE_HTML + """
     {% block content %}
       <h4>إنشاء طلب دم</h4>
-      <form method="post" class="mb-3">
+      <form method="post" class="request-form mb-3">
         <div class="row">
           <div class="col-md-4">
             <label>اسم الجهة / المستشفى</label>
