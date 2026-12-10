@@ -1,151 +1,83 @@
-````md
-# 🩸 Blood Bank Management System
+# Blood Bank Management System
 
-A modern Blood Bank Management System built using **Flask**, **SQLite**, and a responsive frontend interface to manage donors, blood inventory, patient requests, and hospital operations efficiently.
+A Flask application for managing blood donors, donations, blood inventory, and blood requests.
 
----
+## Requirements
 
-# 📌 Features
+- Python 3.10 or newer
+- Windows PowerShell or Command Prompt
 
-## 👨‍⚕️ Admin Dashboard
-- Manage blood bank operations
-- Monitor donor and patient records
-- Track available blood units
-- Generate reports
+## Start the Project
 
-## 🩸 Blood Inventory Management
-- Add blood units
-- Update stock levels
-- Track blood groups
-- Monitor shortages
+1. Open PowerShell and move to the project folder:
 
-## 👥 Donor Management
-- Register new donors
-- Store donor information
-- Upload donor images
-- Search and manage donor records
+   ```powershell
+   cd C:\aa\softwear\blood-bank-project
+   ```
 
-## 🏥 Patient Requests
-- Handle blood requests
-- Match compatible blood groups
-- Update request status
+2. Create a virtual environment:
 
-## 📄 Reports System
-- Generate blood bank reports
-- View statistics and analytics
-- Export report files
+   ```powershell
+   python -m venv venv
+   ```
 
-## 🔐 Authentication System
-- Secure login system
-- Admin access control
+3. Activate the virtual environment:
 
----
+   ```powershell
+   venv\Scripts\Activate.ps1
+   ```
 
-# 🛠️ Technologies Used
+   If PowerShell blocks the activation script, run:
 
-- Python
-- Flask
-- SQLite
-- HTML5
-- CSS3
-- JavaScript
-- Bootstrap
+   ```powershell
+   Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+   venv\Scripts\Activate.ps1
+   ```
 
----
+   Alternatively, use Command Prompt:
 
-# 📂 Project Structure
+   ```bat
+   venv\Scripts\activate.bat
+   ```
 
-```bash
+4. Install the required packages:
+
+   ```powershell
+   python -m pip install Flask Flask-SQLAlchemy
+   ```
+
+5. Start the application:
+
+   ```powershell
+   python app.py
+   ```
+
+6. Open the application in your browser:
+
+   ```text
+   http://127.0.0.1:5000
+   ```
+
+To stop the server, press `Ctrl+C` in the terminal.
+
+## Database
+
+The application uses SQLite. On first startup, it automatically creates the database at:
+
+```text
+instance\bloodbank.db
+```
+
+To reset the database, stop the application, delete `instance\bloodbank.db`, and start the application again.
+
+## Project Structure
+
+```text
 blood-bank-project/
-│
 ├── app.py
-├── bloodbank.db
-├── static/
-├── templates/
 ├── instance/
-├── README.md
-└── requirements.txt
-````
-
----
-
-# 🚀 Installation & Run
-
-## 1️⃣ Clone Repository
-
-```bash
-git clone https://github.com/MohamedSami01/blood-bank-project.git
-```
-
-## 2️⃣ Open Project Folder
-
-```bash
-cd blood-bank-project
-```
-
-## 3️⃣ Create Virtual Environment
-
-```bash
-python -m venv venv
-```
-
-## 4️⃣ Activate Environment
-
-### Windows
-
-```bash
-venv\Scripts\activate
-```
-
----
-
-## 5️⃣ Install Dependencies
-
-```bash
-pip install flask flask_sqlalchemy
-```
-
----
-
-## 6️⃣ Run Project
-
-```bash
-python app.py
-```
-
----
-
-# 🌐 Open In Browser
-
-```bash
-http://127.0.0.1:5000
-```
-
----
-
-
-# 🔮 Future Improvements
-
-* Email notifications
-* QR code donor system
-* Online donor registration
-* Blood request approval workflow
-* AI-based blood shortage prediction
-* Dark/Light mode
-
----
-
-# 👨‍💻 Author
-
-### Mohamed Samy
-
-* GitHub: [https://github.com/MohamedSami01](https://github.com/MohamedSami01)
-
----
-
-# ⭐ Support
-
-If you like this project, give it a ⭐ on GitHub!
-
-```
+│   └── bloodbank.db
+├── static/
+│   └── uploads/
+└── README.md
 ```
