@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+<h4>مطابقة طلب رقم {{ req.id }} - {{ req.requester_name }}</h4>
+      <p>فصيلة مطلوبة: <strong>{{ req.required_blood_group }}</strong> | كمية: {{ req.quantity }} | نوع: {{ req.product_type }}</p>
+      <h5>الوحدات المتاحة المتوافقة</h5>
+      {% if comps %}
+        <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>#</th><th>كود</th><th>فصيلة</th><th>الانتهاء</th><th>حالة</th></tr></thead>
+          <tbody>
+          {% for u in comps %}
+            <tr>
+              <td>{{ loop.index }}</td>
+              <td>{{ u.unit_code }}</td>
+              <td>{{ u.blood_group }}</td>
+              <td>{{ u.expiry_date }}</td>
+              <td>{{ u.status }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        </div>
+        <form method="post">
+          <button class="btn btn-success">مطابقة تلقائية وإصدار</button>
+        </form>
+      {% else %}
+        <div class="alert alert-warning">لا توجد وحدات متاحة الآن.</div>
+      {% endif %}
+{% endblock %}

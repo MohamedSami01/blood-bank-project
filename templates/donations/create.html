@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block content %}
+<h4>تسجيل تبرع لـ {{ donor.full_name }}</h4>
+      <form method="post">
+        <div class="row">
+          <div class="col-md-4 mb-2">
+            <label for="donation-date">تاريخ التبرع</label>
+            <input class="form-control" id="donation-date" type="date" name="donation_date" value="{{ today }}" max="{{ today }}" autocomplete="off" required>
+          </div>
+          <div class="col-md-4 mb-2">
+            <label for="donation-time">وقت التبرع (HH:MM)</label>
+            <input class="form-control" id="donation-time" type="time" name="donation_time" value="{{ now_time }}">
+          </div>
+          <div class="col-md-4 mb-2">
+            <label for="donation-volume">حجم بالمليلتر</label>
+            <input class="form-control" id="donation-volume" name="volume_ml" type="number" min="1" max="1000" step="1" required>
+          </div>
+        </div>
+        <div class="row">
+          <div class="col-md-4 mb-2">
+            <label for="donation-sample-id">Sample ID (اختياري)</label>
+            <input class="form-control" id="donation-sample-id" name="sample_id" maxlength="120">
+          </div>
+        </div>
+
+        <button class="btn btn-success mt-2">تسجيل التبرع</button>
+      </form>
+{% endblock %}

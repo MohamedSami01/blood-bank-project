@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block content %}
+<h4>سجل التبرعات</h4>
+      <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>#</th><th>المتبرع</th><th>تاريخ</th><th>الوقت</th><th>حجم</th><th>حالة</th><th>وحدة</th></tr></thead>
+        <tbody>
+        {% for t in donations %}
+          <tr>
+            <td>{{ loop.index }}</td>
+            <td>{{ t.donor.full_name }}</td>
+            <td>{{ t.donation_date }}</td>
+            <td>{{ t.donation_time.strftime('%Y-%m-%d %H:%M:%S') if t.donation_time else '-' }}</td>
+            <td>{{ t.volume_ml or '-' }}</td>
+            <td>{{ t.status }}</td>
+            <td>{{ t.blood_unit.unit_code if t.blood_unit else '-' }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+{% endblock %}
