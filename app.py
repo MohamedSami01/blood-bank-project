@@ -202,8 +202,10 @@ BASE_HTML = """
     .brand-mark{display:grid;place-items:center;width:46px;height:46px;border-radius:14px;background:var(--brand-soft);color:var(--brand);font-size:1.45rem}
     .brand h1{font-size:1.15rem;font-weight:750;margin:0}
     .brand small{display:block;color:var(--muted);margin-top:3px}
-    .main-nav{display:flex;flex-wrap:wrap;gap:8px}
-    .main-nav .btn{border-radius:10px;padding:8px 12px}
+    .main-nav{display:grid;grid-template-columns:repeat(4,auto);gap:6px;padding:6px;background:#f8f3f8;border:1px solid var(--line);border-radius:14px}
+    .main-nav .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid transparent;border-radius:10px;padding:9px 13px;background:transparent;color:var(--muted);font-weight:600;white-space:nowrap;transition:background .18s ease,color .18s ease,transform .18s ease}
+    .main-nav .btn:hover,.main-nav .btn:focus-visible{background:#fff;border-color:#e6d9e8;color:var(--brand);transform:translateY(-1px)}
+    .main-nav .btn.active,.main-nav .btn[aria-current="page"]{background:var(--brand-gradient);border-color:transparent;color:#fff;box-shadow:0 3px 9px rgba(76,12,88,.2)}
     .page-heading{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:18px}
     .page-heading h2{font-size:1.45rem;font-weight:750;margin:0}
     .page-heading p{color:var(--muted);margin:5px 0 0}
@@ -219,17 +221,40 @@ BASE_HTML = """
     .form-control,.form-select{border-color:#dce1e8;border-radius:9px;min-height:42px}
     .form-control:focus,.form-select:focus{border-color:#9f6b9f;box-shadow:0 0 0 .2rem rgba(76,12,88,.14)}
     .form-control.is-invalid,.form-select.is-invalid{border-color:#9f6b9f;background-image:none;box-shadow:0 0 0 .15rem rgba(76,12,88,.1)}
+    .custom-select-source{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important;opacity:0!important;pointer-events:none!important}
+    .custom-select-trigger{display:block;width:100%;text-align:start;cursor:pointer}
+    .custom-select-trigger.is-invalid{border-color:#9f6b9f;box-shadow:0 0 0 .15rem rgba(76,12,88,.1)}
+    .custom-select-panel{position:fixed;z-index:1085;display:flex;flex-direction:column;gap:4px;max-height:260px;overflow-y:auto;padding:6px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(24,39,75,.18)}
+    .custom-select-panel[hidden]{display:none}
+    .custom-select-option{width:100%;min-height:42px;padding:8px 12px;border:0;border-radius:7px;background:transparent;color:var(--ink);font:inherit;text-align:start;cursor:pointer}
+    .custom-select-option:hover,.custom-select-option:focus-visible{background:var(--brand-soft);color:var(--brand)}
+    .custom-select-option[aria-selected="true"]{background:var(--brand-gradient);color:#fff}
     .field-error{display:block;color:var(--brand);font-size:.85rem;margin-top:5px}
-    .blood-group-select{direction:ltr;text-align:left}
+    .ltr-select{direction:ltr;text-align:left;background-position:right .75rem center,right .75rem center;padding-right:2.25rem;padding-left:.75rem}
     .flatpickr-calendar{direction:rtl;font-family:inherit}
     .flatpickr-calendar .flatpickr-months .flatpickr-prev-month{right:0;left:auto}
     .flatpickr-calendar .flatpickr-months .flatpickr-next-month{left:0;right:auto}
-    .flatpickr-calendar .flatpickr-current-month{direction:rtl}
-    .flatpickr-year-dropdown{border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink);font:inherit;font-size:.9rem;padding:3px 6px}
+    .flatpickr-calendar .flatpickr-current-month{direction:rtl;display:flex;align-items:center;justify-content:center;gap:6px}
+    .flatpickr-picker-trigger{border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink);font:inherit;font-size:.9rem;line-height:1.2;padding:4px 8px;cursor:pointer}
+    .flatpickr-picker-trigger:hover,.flatpickr-picker-trigger:focus-visible{border-color:var(--brand);color:var(--brand)}
+    .flatpickr-picker-panel{position:absolute;top:38px;left:8px;right:8px;z-index:5;max-height:240px;overflow-y:auto;padding:10px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(24,39,75,.16)}
+    .flatpickr-picker-panel[hidden]{display:none}
+    .flatpickr-picker-grid{display:grid;gap:6px}
+    .flatpickr-year-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+    .flatpickr-month-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+    .flatpickr-picker-option{min-height:34px;border:0;border-radius:7px;background:#f7f4f8;color:var(--ink);font:inherit;cursor:pointer}
+    .flatpickr-picker-option:hover,.flatpickr-picker-option:focus-visible{background:var(--brand-soft);color:var(--brand)}
+    .flatpickr-picker-option.is-selected{background:var(--brand);color:#fff}
     .btn-primary{background:var(--brand-gradient);border-color:transparent}
     .btn-primary:hover,.btn-primary:focus-visible{background:linear-gradient(110deg,#76154f 0%,#350a3e 52%,#5a114c 100%);border-color:transparent}
     .btn-outline-primary{color:var(--brand);border-color:var(--brand)}
     .btn-outline-primary:hover,.btn-outline-primary:focus-visible{color:#fff;background:var(--brand-gradient);border-color:transparent}
+    .required-marker{margin-inline-start:4px;color:var(--brand);font-size:1.05em;font-weight:800}
+    .donor-page-heading{justify-content:flex-start}
+    .donor-cta,.donor-submit{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:12px 22px;border-radius:12px;font-size:1rem;font-weight:700;white-space:nowrap}
+    .donor-cta{box-shadow:0 4px 12px rgba(76,12,88,.18)}
+    .donor-cta:hover,.donor-submit:hover{transform:translateY(-1px);box-shadow:0 6px 16px rgba(76,12,88,.22)}
+    .donor-form-actions{display:flex;justify-content:flex-start;margin-top:18px}
     .alert-danger{--bs-alert-color:var(--bs-danger-text-emphasis);--bs-alert-bg:var(--bs-danger-bg-subtle);--bs-alert-border-color:var(--bs-danger-border-subtle)}
     .text-danger{color:var(--brand)!important}
     .cond-badge{margin-left:12px;display:inline-block;margin-bottom:7px}
@@ -239,15 +264,23 @@ BASE_HTML = """
     .table td{padding:12px 10px}
     .table tbody tr:last-child td{border-bottom:0}
     [hidden]{display:none!important}
-    .donor-search{max-width:340px}
+    .donor-search-wrap{flex:0 1 360px;max-width:360px}
+    .donor-search{max-width:none;padding-inline-start:2.5rem}
+    .donor-search-wrap .bi-search{position:absolute;inset-inline-start:14px;top:14px;color:var(--muted);pointer-events:none}
+    .donor-search-count{display:block;margin-top:6px;color:var(--muted);font-size:.82rem}
     .alert{border-radius:10px}
     @media(max-width:768px){
       body{padding:12px 0}
+      body>:not(.container):not(.flatpickr-calendar):not(.custom-select-panel):not(script){width:calc(100% - 24px);max-width:1440px;margin-left:auto;margin-right:auto}
+      .row{margin-left:0;margin-right:0}
       .app-header{align-items:flex-start;flex-direction:column;padding:16px}
-      .main-nav{width:100%}
-      .main-nav .btn{flex:1}
+      .main-nav{width:100%;grid-template-columns:repeat(2,minmax(0,1fr))}
       .page-heading{align-items:flex-start;flex-direction:column}
-      .donor-search{max-width:none;width:100%}
+      .donor-cta,.donor-submit{width:100%}
+      body form>.btn{width:100%;min-height:46px}
+      .donor-search-wrap{flex-basis:auto;width:100%;max-width:none}
+      .donor-search{width:100%}
+      .table-wrap{max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain}
       .section-card{padding:16px}
       .summary-grid{margin-inline:0}
     }
@@ -265,10 +298,10 @@ BASE_HTML = """
       </div>
     </div>
     <nav class="main-nav" aria-label="التنقل الرئيسي">
-      <a class="btn btn-sm btn-outline-primary" href="{{ url_for('index') }}"><i class="bi bi-house"></i> الرئيسية</a>
-      <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('donation_list') }}"><i class="bi bi-list-ul"></i> سجل التبرعات</a>
-      <a class="btn btn-sm btn-outline-success" href="{{ url_for('inventory') }}"><i class="bi bi-box-seam"></i> المخزون</a>
-      <a class="btn btn-sm btn-outline-info" href="{{ url_for('requests_list') }}"><i class="bi bi-envelope-paper"></i> الطلبات</a>
+      <a class="btn btn-sm {% if request.endpoint in ['index', 'view_donor'] %}active{% endif %}" href="{{ url_for('index') }}" {% if request.endpoint in ['index', 'view_donor'] %}aria-current="page"{% endif %}><i class="bi bi-house"></i> الرئيسية</a>
+      <a class="btn btn-sm {% if request.endpoint in ['donation_list', 'create_donation', 'lab_test'] %}active{% endif %}" href="{{ url_for('donation_list') }}" {% if request.endpoint in ['donation_list', 'create_donation', 'lab_test'] %}aria-current="page"{% endif %}><i class="bi bi-list-ul"></i> سجل التبرعات</a>
+      <a class="btn btn-sm {% if request.endpoint == 'inventory' %}active{% endif %}" href="{{ url_for('inventory') }}" {% if request.endpoint == 'inventory' %}aria-current="page"{% endif %}><i class="bi bi-box-seam"></i> المخزون</a>
+      <a class="btn btn-sm {% if request.endpoint in ['requests_list', 'fulfill_request'] %}active{% endif %}" href="{{ url_for('requests_list') }}" {% if request.endpoint in ['requests_list', 'fulfill_request'] %}aria-current="page"{% endif %}><i class="bi bi-envelope-paper"></i> الطلبات</a>
     </nav>
   </header>
 
@@ -300,32 +333,243 @@ BASE_HTML = """
         maxDate: input.dataset.maxDate || undefined,
         onReady: function(_, __, instance) {
           const currentYear = new Date().getFullYear();
-          const yearSelect = document.createElement('select');
-          yearSelect.className = 'flatpickr-year-dropdown';
-          yearSelect.setAttribute('aria-label', 'اختر السنة');
-          for (let year = currentYear - 120; year <= currentYear; year += 1) {
-            const option = document.createElement('option');
-            option.value = String(year);
+          const monthButton = document.createElement('button');
+          monthButton.type = 'button';
+          monthButton.className = 'flatpickr-picker-trigger';
+          monthButton.setAttribute('aria-label', 'اختر الشهر');
+          const yearButton = document.createElement('button');
+          yearButton.type = 'button';
+          yearButton.className = 'flatpickr-picker-trigger';
+          yearButton.setAttribute('aria-label', 'اختر السنة');
+
+          const pickerPanel = document.createElement('div');
+          pickerPanel.className = 'flatpickr-picker-panel';
+          pickerPanel.hidden = true;
+          const yearGrid = document.createElement('div');
+          yearGrid.className = 'flatpickr-picker-grid flatpickr-year-grid';
+          const monthGrid = document.createElement('div');
+          monthGrid.className = 'flatpickr-picker-grid flatpickr-month-grid';
+
+          for (let year = currentYear; year >= currentYear - 120; year -= 1) {
+            const option = document.createElement('button');
+            option.type = 'button';
+            option.className = 'flatpickr-picker-option';
             option.textContent = String(year);
-            yearSelect.appendChild(option);
+            option.dataset.year = String(year);
+            option.addEventListener('click', () => {
+              instance.changeYear(year);
+              pickerPanel.hidden = true;
+            });
+            yearGrid.appendChild(option);
           }
 
-          instance.currentYearElement.parentElement.replaceWith(yearSelect);
-          const syncYear = () => {
-            yearSelect.value = String(instance.currentYear);
-          };
-          yearSelect.addEventListener('change', () => {
-            instance.changeYear(Number(yearSelect.value));
+          instance.l10n.months.longhand.forEach((month, index) => {
+            const option = document.createElement('button');
+            option.type = 'button';
+            option.className = 'flatpickr-picker-option';
+            option.textContent = month;
+            option.dataset.month = String(index);
+            option.addEventListener('click', () => {
+              instance.changeMonth(index - instance.currentMonth);
+              pickerPanel.hidden = true;
+            });
+            monthGrid.appendChild(option);
           });
-          instance.config.onYearChange.push(syncYear);
-          syncYear();
+
+          const syncPicker = () => {
+            monthButton.textContent = instance.l10n.months.longhand[instance.currentMonth];
+            yearButton.textContent = String(instance.currentYear);
+            yearGrid.querySelectorAll('[data-year]').forEach((option) => {
+              const selected = Number(option.dataset.year) === instance.currentYear;
+              option.classList.toggle('is-selected', selected);
+              option.setAttribute('aria-pressed', String(selected));
+            });
+            monthGrid.querySelectorAll('[data-month]').forEach((option) => {
+              const selected = Number(option.dataset.month) === instance.currentMonth;
+              option.classList.toggle('is-selected', selected);
+              option.setAttribute('aria-pressed', String(selected));
+            });
+          };
+          const togglePicker = (type) => {
+            const opening = pickerPanel.hidden || pickerPanel.dataset.type !== type;
+            pickerPanel.hidden = !opening;
+            if (opening) {
+              pickerPanel.dataset.type = type;
+              pickerPanel.replaceChildren(type === 'year' ? yearGrid : monthGrid);
+              syncPicker();
+              pickerPanel.querySelector('.is-selected')?.scrollIntoView({block: 'nearest'});
+            }
+          };
+
+          monthButton.addEventListener('click', () => togglePicker('month'));
+          yearButton.addEventListener('click', () => togglePicker('year'));
+          pickerPanel.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') {
+              pickerPanel.hidden = true;
+              yearButton.focus();
+            }
+          });
+          instance.monthElements[0].replaceWith(monthButton);
+          instance.currentYearElement.parentElement.replaceWith(yearButton);
+          instance.calendarContainer.appendChild(pickerPanel);
+          instance.config.onYearChange.push(syncPicker);
+          instance.config.onMonthChange.push(syncPicker);
+          syncPicker();
         }
       });
     });
   }
   window.addEventListener('load', initializeArabicDatePickers, {once: true});
 
+  function initializeCustomSelects() {
+    const instances = [];
+    let selectIndex = 0;
+    const closeAll = () => {
+      instances.forEach((instance) => {
+        instance.panel.hidden = true;
+        instance.trigger.setAttribute('aria-expanded', 'false');
+      });
+    };
+
+    document.querySelectorAll('select.ltr-select').forEach((select) => {
+      selectIndex += 1;
+      const label = select.labels && select.labels.length ? select.labels[0] : select.parentElement.querySelector('label');
+      const labelId = label ? (label.id || `custom-select-label-${selectIndex}`) : '';
+      if (label && !label.id) label.id = labelId;
+
+      const trigger = document.createElement('button');
+      trigger.type = 'button';
+      trigger.className = `${select.className} custom-select-trigger`;
+      trigger.setAttribute('aria-haspopup', 'listbox');
+      trigger.setAttribute('aria-expanded', 'false');
+      trigger.setAttribute('aria-controls', `custom-select-options-${selectIndex}`);
+      if (labelId) trigger.setAttribute('aria-labelledby', labelId);
+      else trigger.setAttribute('aria-label', select.name || 'اختر قيمة');
+
+      const panel = document.createElement('div');
+      panel.id = `custom-select-options-${selectIndex}`;
+      panel.className = 'custom-select-panel';
+      panel.setAttribute('role', 'listbox');
+      panel.dir = select.dir || 'ltr';
+      panel.hidden = true;
+
+      const options = Array.from(select.options).map((option) => {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'custom-select-option';
+        item.setAttribute('role', 'option');
+        item.textContent = option.textContent;
+        item.setAttribute('aria-selected', String(option.selected));
+        item.addEventListener('click', () => {
+          select.value = option.value;
+          select.dispatchEvent(new Event('input', {bubbles: true}));
+          select.dispatchEvent(new Event('change', {bubbles: true}));
+          closeAll();
+          trigger.focus();
+        });
+        panel.appendChild(item);
+        return {source: option, button: item};
+      });
+
+      const syncTrigger = () => {
+        const selected = options.find((option) => option.source.selected);
+        trigger.textContent = selected ? selected.source.textContent : '';
+        options.forEach((option) => {
+          option.button.setAttribute('aria-selected', String(option.source.selected));
+        });
+      };
+      select.addEventListener('change', syncTrigger);
+
+      const positionPanel = () => {
+        const rect = trigger.getBoundingClientRect();
+        const viewportWidth = document.documentElement.clientWidth;
+        const width = Math.min(rect.width, viewportWidth - 16);
+        const left = Math.max(8, Math.min(rect.left, viewportWidth - width - 8));
+        const desiredHeight = Math.min(260, options.length * 46 + 12);
+        const spaceBelow = window.innerHeight - rect.bottom - 8;
+        const openBelow = spaceBelow >= Math.min(desiredHeight, 140);
+        const availableHeight = openBelow ? spaceBelow : rect.top - 8;
+        const height = Math.min(desiredHeight, Math.max(80, availableHeight));
+        panel.style.width = `${width}px`;
+        panel.style.left = `${left}px`;
+        panel.style.top = `${openBelow ? rect.bottom + 4 : Math.max(8, rect.top - height - 4)}px`;
+        panel.style.maxHeight = `${height}px`;
+      };
+
+      const openPanel = (focusSelected) => {
+        closeAll();
+        positionPanel();
+        panel.hidden = false;
+        trigger.setAttribute('aria-expanded', 'true');
+        if (focusSelected) {
+          const selected = options.find((option) => option.source.selected);
+          const focusTarget = selected ? selected.button : options[0].button;
+          if (focusTarget) focusTarget.focus();
+        }
+      };
+
+      trigger.addEventListener('click', (event) => {
+        if (panel.hidden) openPanel(event.detail === 0);
+        else closeAll();
+      });
+      trigger.addEventListener('keydown', (event) => {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          openPanel(true);
+        }
+      });
+      panel.addEventListener('keydown', (event) => {
+        const optionButtons = options.map((option) => option.button);
+        const currentIndex = optionButtons.indexOf(document.activeElement);
+        let nextIndex = currentIndex;
+        if (event.key === 'ArrowDown') nextIndex = Math.min(currentIndex + 1, optionButtons.length - 1);
+        else if (event.key === 'ArrowUp') nextIndex = Math.max(currentIndex - 1, 0);
+        else if (event.key === 'Home') nextIndex = 0;
+        else if (event.key === 'End') nextIndex = optionButtons.length - 1;
+        else if (event.key === 'Escape') {
+          closeAll();
+          trigger.focus();
+          return;
+        } else {
+          return;
+        }
+        event.preventDefault();
+        optionButtons[nextIndex].focus();
+      });
+
+      select.classList.add('custom-select-source');
+      select.tabIndex = -1;
+      select.setAttribute('aria-hidden', 'true');
+      select.insertAdjacentElement('afterend', trigger);
+      document.body.appendChild(panel);
+      select._customSelectTrigger = trigger;
+      instances.push({trigger, panel});
+      syncTrigger();
+    });
+    document.addEventListener('pointerdown', (event) => {
+      if (event.target.closest('.custom-select-trigger, .custom-select-panel')) return;
+      closeAll();
+    });
+    window.addEventListener('resize', closeAll);
+    window.addEventListener('scroll', (event) => {
+      if (instances.some((instance) => instance.panel === event.target)) return;
+      closeAll();
+    }, true);
+  }
+  window.addEventListener('load', initializeCustomSelects, {once: true});
+
   function initializeArabicFormValidation() {
+    document.querySelectorAll('form [required]').forEach((field) => {
+      const labels = field.labels;
+      const label = labels && labels.length ? labels[0] : field.parentElement.querySelector('label');
+      if (!label || label.querySelector('.required-marker')) return;
+      const marker = document.createElement('span');
+      marker.className = 'required-marker';
+      marker.setAttribute('aria-hidden', 'true');
+      marker.textContent = '*';
+      label.appendChild(marker);
+    });
+
     function messageFor(field) {
       const validity = field.validity;
       if (validity.valueMissing) return 'هذا الحقل مطلوب.';
@@ -338,19 +582,24 @@ BASE_HTML = """
     }
 
     function updateFieldError(field) {
-      let feedback = field.nextElementSibling;
+      const visibleField = field._customSelectTrigger || field;
+      let feedback = visibleField.nextElementSibling;
       if (field.checkValidity()) {
         field.classList.remove('is-invalid');
+        visibleField.classList.remove('is-invalid');
+        visibleField.removeAttribute('aria-invalid');
         if (feedback && feedback.classList.contains('field-error')) feedback.remove();
         return true;
       }
 
       field.classList.add('is-invalid');
+      visibleField.classList.add('is-invalid');
+      visibleField.setAttribute('aria-invalid', 'true');
       if (!feedback || !feedback.classList.contains('field-error')) {
         feedback = document.createElement('div');
         feedback.className = 'field-error';
         feedback.setAttribute('role', 'alert');
-        field.insertAdjacentElement('afterend', feedback);
+        visibleField.insertAdjacentElement('afterend', feedback);
       }
       feedback.textContent = messageFor(field);
       return false;
@@ -372,8 +621,9 @@ BASE_HTML = """
         const invalidFields = fields.filter((field) => !updateFieldError(field));
         if (invalidFields.length) {
           event.preventDefault();
-          invalidFields[0].focus();
-          invalidFields[0].scrollIntoView({behavior: 'smooth', block: 'center'});
+          const firstInvalid = invalidFields[0]._customSelectTrigger || invalidFields[0];
+          firstInvalid.focus();
+          firstInvalid.scrollIntoView({behavior: 'smooth', block: 'center'});
         }
       });
     });
@@ -498,12 +748,12 @@ def index():
     # عرض الصفحة
     return render_template_string(BASE_HTML + """
     {% block content %}
-    <section class="page-heading">
+    <section class="page-heading donor-page-heading">
       <div>
         <h2>لوحة إدارة المتبرعين</h2>
         <p>نظرة سريعة على بنك الدم وسجّل المتبرعين الجدد من مكان واحد.</p>
       </div>
-      <a class="btn btn-primary" href="#donor-form"><i class="bi bi-person-plus"></i> تسجيل متبرع</a>
+      <a class="btn btn-primary donor-cta" href="#donor-form"><i class="bi bi-person-plus"></i> تسجيل متبرع</a>
     </section>
 
     <section class="summary-grid row g-3 mb-4" aria-label="ملخص بنك الدم">
@@ -526,7 +776,7 @@ def index():
           </div>
           <div class="col-md-6 mb-2">
             <label class="form-label">فصيلة الدم</label>
-            <select class="form-select blood-group-select" dir="ltr" name="blood_group" required>
+            <select class="form-select blood-group-select ltr-select" dir="ltr" name="blood_group" required>
               <option value="">اختر الفصيلة</option>
               {% for group in blood_groups %}
                 <option value="{{ group }}">{{ group }}</option>
@@ -584,7 +834,9 @@ def index():
           </div>
         </div>
 
-        <button class="btn btn-primary mt-3"><i class="bi bi-person-plus"></i> حفظ بيانات المتبرع</button>
+        <div class="donor-form-actions">
+          <button class="btn btn-primary donor-submit"><i class="bi bi-person-plus"></i> حفظ بيانات المتبرع</button>
+        </div>
       </form>
     </div>
 
@@ -594,7 +846,11 @@ def index():
         <h3 class="section-title">قائمة المتبرعين</h3>
         <div class="section-subtitle">ابحث بالاسم أو الهاتف أو فصيلة الدم.</div>
       </div>
-      <input type="search" class="form-control donor-search" id="donor-search" placeholder="ابحث عن متبرع..." aria-label="البحث في قائمة المتبرعين">
+      <div class="donor-search-wrap position-relative" role="search">
+        <i class="bi bi-search" aria-hidden="true"></i>
+        <input type="search" class="form-control donor-search" id="donor-search" placeholder="ابحث بالاسم أو الهاتف أو الفصيلة..." aria-label="البحث في قائمة المتبرعين" aria-controls="donor-table" autocomplete="off">
+        <small class="donor-search-count" id="donor-search-count" aria-live="polite"></small>
+      </div>
     </div>
     <div class="table-wrap">
     <table class="table table-hover" id="donor-table">
@@ -602,7 +858,7 @@ def index():
       <tbody>
       {% for item in donors_info %}
         {% set d = item.donor %}
-        <tr class="donor-row">
+        <tr class="donor-row" data-search="{{ d.full_name }} {{ d.phone or '' }} {{ d.blood_group or '' }}">
           <td>{{ loop.index }}</td>
           <td>
             <div class="d-flex align-items-center">
@@ -648,17 +904,21 @@ def index():
     </section>
     <script>
       const donorSearch = document.getElementById('donor-search');
+      const donorRows = Array.from(document.querySelectorAll('.donor-row'));
+      const donorEmpty = document.getElementById('donor-empty');
+      const donorSearchCount = document.getElementById('donor-search-count');
       donorSearch.addEventListener('input', () => {
         const query = donorSearch.value.trim().toLocaleLowerCase();
-        const rows = Array.from(document.querySelectorAll('.donor-row'));
         let visibleCount = 0;
-        rows.forEach((row) => {
-          const matches = row.textContent.toLocaleLowerCase().includes(query);
+        donorRows.forEach((row) => {
+          const matches = row.dataset.search.toLocaleLowerCase().includes(query);
           row.hidden = !matches;
           if (matches) visibleCount += 1;
         });
-        document.getElementById('donor-empty').hidden = visibleCount > 0;
+        donorEmpty.hidden = visibleCount > 0;
+        donorSearchCount.textContent = `عدد النتائج: ${visibleCount}`;
       });
+      donorSearch.dispatchEvent(new Event('input'));
     </script>
     {% endblock %}
     """, donors_info=donors_info, chronic_options=CHRONIC_OPTIONS,
@@ -703,6 +963,7 @@ def view_donor(donor_id):
       </div>
 
       <h5 class="mt-4">سجل التبرعات</h5>
+      <div class="table-wrap">
       <table class="table">
         <thead><tr><th>#</th><th>تاريخ</th><th>الوقت</th><th>حجم (ml)</th><th>حالة</th><th>إجراءات</th></tr></thead>
         <tbody>
@@ -720,6 +981,7 @@ def view_donor(donor_id):
         {% endfor %}
         </tbody>
       </table>
+      </div>
     {% endblock %}
     """, d=d, chronic=chronic)
 
@@ -906,7 +1168,7 @@ def lab_test(donation_id):
         <div class="row">
           <div class="col-md-4 mb-2">
             <label>فصيلة الدم (يمكن تغييرها)</label>
-            <select class="form-select blood-group-select" dir="ltr" name="blood_group" required>
+            <select class="form-select blood-group-select ltr-select" dir="ltr" name="blood_group" required>
               <option value="">اختر الفصيلة</option>
               {% for group in blood_groups %}
                 <option value="{{ group }}" {% if group == donor.blood_group %}selected{% endif %}>{{ group }}</option>
@@ -915,7 +1177,7 @@ def lab_test(donation_id):
           </div>
           <div class="col-md-4 mb-2">
             <label>نوع المنتج</label>
-            <select class="form-select" name="product_type" required>
+            <select class="form-select product-type-select ltr-select" dir="ltr" name="product_type" required>
               <option value="">اختر نوع المنتج</option>
               {% for product in product_types %}
                 <option value="{{ product }}">{{ product }}</option>
@@ -930,10 +1192,10 @@ def lab_test(donation_id):
 
         <h6 class="mt-3">نتائج الفحوصات</h6>
         <div class="row">
-          <div class="col-md-3"><label>HBV</label><select class="form-select" name="hbv" required>{% for outcome in test_outcomes %}<option value="{{ outcome }}">{{ outcome }}</option>{% endfor %}</select></div>
-          <div class="col-md-3"><label>HCV</label><select class="form-select" name="hcv" required>{% for outcome in test_outcomes %}<option value="{{ outcome }}">{{ outcome }}</option>{% endfor %}</select></div>
-          <div class="col-md-3"><label>HIV</label><select class="form-select" name="hiv" required>{% for outcome in test_outcomes %}<option value="{{ outcome }}">{{ outcome }}</option>{% endfor %}</select></div>
-          <div class="col-md-3"><label>Syphilis</label><select class="form-select" name="syph" required>{% for outcome in test_outcomes %}<option value="{{ outcome }}">{{ outcome }}</option>{% endfor %}</select></div>
+          <div class="col-md-3"><label>HBV</label><select class="form-select ltr-select" dir="ltr" name="hbv" required>{% for outcome in test_outcomes %}<option value="{{ outcome }}">{{ outcome }}</option>{% endfor %}</select></div>
+          <div class="col-md-3"><label>HCV</label><select class="form-select ltr-select" dir="ltr" name="hcv" required>{% for outcome in test_outcomes %}<option value="{{ outcome }}">{{ outcome }}</option>{% endfor %}</select></div>
+          <div class="col-md-3"><label>HIV</label><select class="form-select ltr-select" dir="ltr" name="hiv" required>{% for outcome in test_outcomes %}<option value="{{ outcome }}">{{ outcome }}</option>{% endfor %}</select></div>
+          <div class="col-md-3"><label>Syphilis</label><select class="form-select ltr-select" dir="ltr" name="syph" required>{% for outcome in test_outcomes %}<option value="{{ outcome }}">{{ outcome }}</option>{% endfor %}</select></div>
         </div>
 
         <button class="btn btn-primary mt-3">حفظ نتائج وإنشاء وحدة (إن كانت سلبية)</button>
@@ -949,6 +1211,7 @@ def inventory():
     return render_template_string(BASE_HTML + """
     {% block content %}
       <h4>المخزون (Blood Units)</h4>
+      <div class="table-wrap">
       <table class="table table-bordered">
         <thead><tr><th>#</th><th>كود</th><th>فصيلة</th><th>نوع</th><th>تاريخ السحب</th><th>انتهاء الصلاحية</th><th>حالة</th><th>إجراءات</th></tr></thead>
         <tbody>
@@ -972,6 +1235,7 @@ def inventory():
         {% endfor %}
         </tbody>
       </table>
+      </div>
     {% endblock %}
     """, units=units)
 
@@ -1035,7 +1299,7 @@ def requests_list():
           </div>
           <div class="col-md-3">
             <label>فصيلة الدم المطلوبة</label>
-            <select class="form-select blood-group-select" dir="ltr" name="required_blood_group" required>
+            <select class="form-select blood-group-select ltr-select" dir="ltr" name="required_blood_group" required>
               <option value="">اختر الفصيلة</option>
               {% for group in blood_groups %}
                 <option value="{{ group }}">{{ group }}</option>
@@ -1048,7 +1312,7 @@ def requests_list():
           </div>
           <div class="col-md-3">
             <label>الهدف (نوع المنتج)</label>
-            <select class="form-select" name="product_type" required>
+            <select class="form-select product-type-select ltr-select" dir="ltr" name="product_type" required>
               {% for product in product_types %}
                 <option value="{{ product }}">{{ product }}</option>
               {% endfor %}
@@ -1059,6 +1323,7 @@ def requests_list():
       </form>
 
       <h5>قائمة الطلبات</h5>
+      <div class="table-wrap">
       <table class="table">
         <thead><tr><th>#</th><th>الجهة</th><th>فصيلة</th><th>كمية</th><th>الحالة</th><th>إجراءات</th></tr></thead>
         <tbody>
@@ -1076,6 +1341,7 @@ def requests_list():
         {% endfor %}
         </tbody>
       </table>
+      </div>
     {% endblock %}
     """, reqs=reqs, blood_groups=BLOOD_GROUPS, product_types=PRODUCT_TYPES)
 
@@ -1110,6 +1376,7 @@ def fulfill_request(request_id):
       <p>فصيلة مطلوبة: <strong>{{ req.required_blood_group }}</strong> | كمية: {{ req.quantity }} | نوع: {{ req.product_type }}</p>
       <h5>الوحدات المتاحة المتوافقة</h5>
       {% if comps %}
+        <div class="table-wrap">
         <table class="table">
           <thead><tr><th>#</th><th>كود</th><th>فصيلة</th><th>الانتهاء</th><th>حالة</th></tr></thead>
           <tbody>
@@ -1124,6 +1391,7 @@ def fulfill_request(request_id):
           {% endfor %}
           </tbody>
         </table>
+        </div>
         <form method="post">
           <button class="btn btn-success">مطابقة تلقائية وإصدار</button>
         </form>
@@ -1140,6 +1408,7 @@ def donation_list():
     return render_template_string(BASE_HTML + """
     {% block content %}
       <h4>سجل التبرعات</h4>
+      <div class="table-wrap">
       <table class="table">
         <thead><tr><th>#</th><th>المتبرع</th><th>تاريخ</th><th>الوقت</th><th>حجم</th><th>حالة</th><th>وحدة</th></tr></thead>
         <tbody>
@@ -1156,6 +1425,7 @@ def donation_list():
         {% endfor %}
         </tbody>
       </table>
+      </div>
     {% endblock %}
     """, donations=donations)
 
